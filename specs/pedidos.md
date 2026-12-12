@@ -2,6 +2,7 @@
 
 Estado: Aprobada
 Fuente: inventario del explorador (`docs/inventario/pedidos.md`) y consultas de solo lectura a `fa_legado` del 2026-12-12
+Revisión del 2026-12-12: se agrega la columna «Corte»; las reglas de dinero se mudan a `specs/base-comun.md`; el contrato deja de repetirse aquí y manda `docs/contrato-api.md` (errores de negocio 422); se agregan CA-33 y CA-34.
 
 ## Qué hace hoy el legado
 La cotización y el pedido se crean en la misma pantalla (`app/sales/sales_order_entry.php:20-50`) y se guardan en las mismas tablas, `sales_orders` y `sales_order_details`, con `trans_type` 32 o 30 (`app/sales/includes/db/sales_order_db.inc:14-84`). Antes de guardar valida cliente, sucursal, fechas, líneas y stock (`app/sales/sales_order_entry.php:365-474`). El total se calcula en el carrito y en el cálculo de impuestos (`app/sales/includes/cart_class.inc:450-574`, `app/taxes/tax_calc.inc:144-239`). Al pasar una cotización a pedido, suma lo pedido a `qty_sent` de la cotización (`app/sales/includes/db/sales_order_db.inc:71-72`).
@@ -10,53 +11,53 @@ La cotización y el pedido se crean en la misma pantalla (`app/sales/sales_order
 - Entra: crear, consultar, listar, modificar y cancelar cotizaciones y pedidos (D-09), y convertir cotización en pedido.
 - Se modifican y cancelan solo los documentos creados en el sistema nuevo; `fa_legado` no se escribe.
 - Queda fuera: venta de contado, prepago, kits, flete, moneda extranjera, cobros, adjuntos, correo de reposición, auditoría y pantallas (van en `specs/pantallas.md`).
-- Pendiente: `specs/base-comun.md` y `docs/contrato-api.md` no existen todavía. Las reglas de precio e IVA y el contrato que necesita este frente están aquí.
 
-## Reglas de dinero del frente
-Salen de replicar D-01 a D-04 y S2. Añaden dos redondeos que `CLAUDE.md` no contempla: el del precio derivado y el del neto por línea.
+## Cortes
+- **Corte 1** (flujo feliz, lo que necesitan la paridad y las pantallas): crear el pedido con sus precios, IVA, numeración y validaciones básicas, calcular sin guardar y consultar. 19 criterios: se reparten en dos pasadas del `migrador` (CA-01 a CA-12 y el resto).
+- **Corte 2**: cotizaciones, stock, fechas, modificar, cancelar, convertir, listados con filtros y concurrencia.
 
-1. Precio de lista: precio base de `0_prices` (Minorista, con IVA) × factor de la lista del cliente, a 2 decimales. No se le quita el IVA.
-2. Total de línea: `cantidad × precio × (1 − descuento)`, a 2 decimales.
-3. Lista sin IVA incluido: IVA = 15 % de la suma de las líneas gravadas, a 2 decimales. Total = suma de líneas + IVA.
-4. Lista con IVA incluido: el neto de cada línea gravada es `total de línea × 100 / 115`, a 2 decimales; IVA = 15 % de la suma de netos, a 2 decimales. Total = suma de líneas.
-5. Cliente exento: IVA 0.00 y el mismo precio que los demás clientes de su lista.
-6. `subtotal = total − IVA`. Todos los redondeos usan `AwayFromZero` y `decimal`.
+## Reglas de dinero
+Las de `specs/base-comun.md`, sección «Reglas de dinero». Este frente las usa con la calculadora de la base común; no las vuelve a implementar.
 
 ## Criterios de aceptación
-| Código | Dado | Cuando | Entonces |
-|---|---|---|---|
-| CA-01 | Un cliente y al menos una línea | Se crea un pedido | Se guarda en `andina_nuevo` y devuelve número, subtotal, IVA y total; no se escribe en `fa_legado` |
-| CA-02 | Un cliente y al menos una línea | Se crea una cotización | Igual que CA-01, como cotización |
-| CA-03 | Documentos `PED-00003` y `COT-00002` como últimos en los dos sistemas | Se crea un pedido o una cotización | Recibe `PED-00004` o `COT-00003` (el mayor de los dos sistemas + 1) |
-| CA-04 | Cliente de lista Minorista | Se agrega `MON-24` | Precio 218.39, con IVA incluido |
-| CA-05 | Cliente de lista Mayorista | Se agrega `LAP-14` | Precio 879.75, más IVA (D-01) |
-| CA-06 | Cliente exento de lista Minorista | Se agrega `MON-24` | Precio 218.39 e IVA 0.00 (D-02) |
-| CA-07 | Producto de tarifa 0 % (`LIB-CONT`) | Se calcula el IVA | Esa línea no genera IVA |
-| CA-08 | Cliente con 5 % de descuento (`debtor_no` 2) | Se agregan líneas | Cada línea lleva el 5 % |
-| CA-09 | Una línea con cantidad, precio y descuento | Se calcula su total | `cantidad × precio × (1 − descuento)`, a 2 decimales con `AwayFromZero` |
-| CA-10 | Precios sin IVA (líneas de DOR-04) | Se calcula el IVA | 327.11 (sobre la suma), no 327.12 |
-| CA-11 | Precios con IVA incluido (líneas de DOR-01) | Se calcula el IVA | 4.08 (D-03) |
-| CA-12 | Cualquier documento | Se devuelven los montos | `subtotal = total − IVA` |
-| CA-13 | Falta cliente, sucursal o fecha | Se guarda | Se rechaza con un mensaje |
-| CA-14 | Ninguna línea | Se guarda | Se rechaza |
-| CA-15 | Cantidad negativa o descuento fuera de 0-100 % | Se guarda | Se rechaza |
-| CA-16 | Cliente o producto inexistente | Se guarda | Se rechaza y no se crea nada |
-| CA-17 | Stock insuficiente y `allow_negative_stock` = 0 | Se guarda un pedido o una cotización | Se rechaza |
-| CA-18 | Fecha de entrega o validez anterior a la del documento | Se guarda | Se rechaza |
-| CA-19 | Venta a crédito sin destinatario de entrega, o pedido sin dirección | Se guarda | Se rechaza; la cotización no exige dirección |
-| CA-20 | Una cotización del sistema nuevo | Se convierte en pedido | El pedido copia las cantidades pendientes y la cotización suma lo pedido, incluida la cantidad editada (S7) |
-| CA-21 | Cliente en espera (`dissallow_invoices`) | Se elige como cliente | Se muestra el error. **Por verificar:** si además impide guardar (D-06) |
-| CA-22 | Precio menor que el costo estándar | Se guarda | Se guarda y devuelve un aviso |
-| CA-23 | Cotizaciones vencidas, convertidas o documentos de valor 0 | Se lista | No aparecen, salvo que se pida ver todo |
-| CA-24 | Cliente Mayorista | Se agrega `MON-24` | Precio 196.55: 218.39 × 0.9 a 2 decimales (D-04) |
-| CA-25 | Sucursal, precio o descuento indicados por el vendedor | Se guarda | Se usan esos valores; si no vienen, precio de lista y descuento del cliente (D-05) |
-| CA-26 | Un pedido con cantidades entregadas | Se baja una cantidad por debajo de lo entregado | Se rechaza |
-| CA-27 | Un pedido sin entregas | Se cancela | Se borra; la cotización de origen conserva su `qty_sent` (S8) |
-| CA-28 | Un pedido con entregas | Se cancela | Se cierra: la cantidad queda igual a lo entregado |
-| CA-29 | Una cotización guardada | Se cancela | Se borra |
-| CA-30 | Una cotización | Se convierte en pedido | El comentario del pedido es «Sales Quotation # n» (S14) |
-| CA-31 | Documentos con IVA aparte | Se lista | El valor mostrado no incluye impuestos (S11) |
-| CA-32 | Dos usuarios abren el mismo pedido o cotización y uno ya guardó | El otro guarda con la `version` anterior | Se rechaza con 409 y no cambia ni la cabecera ni las líneas (S5) |
+Un error de negocio («se rechaza») responde 422 con `{ "error": "mensaje" }` y no guarda nada.
+
+| Código | Dado | Cuando | Entonces | Corte |
+|---|---|---|---|---|
+| CA-01 | Un cliente y al menos una línea | Se crea un pedido | Se guarda en `andina_nuevo` y devuelve número, subtotal, IVA y total; no se escribe en `fa_legado` | 1 |
+| CA-02 | Un cliente y al menos una línea | Se crea una cotización | Igual que CA-01, como cotización | 2 |
+| CA-03 | Documentos `PED-00003` y `COT-00002` como últimos en los dos sistemas | Se crea un pedido o una cotización | Recibe `PED-00004` o `COT-00003` (el mayor de los dos sistemas + 1) | 1 |
+| CA-04 | Cliente de lista Minorista | Se agrega `MON-24` | Precio 218.39, con IVA incluido | 1 |
+| CA-05 | Cliente de lista Mayorista | Se agrega `LAP-14` | Precio 879.75, más IVA (D-01) | 1 |
+| CA-06 | Cliente exento de lista Minorista | Se agrega `MON-24` | Precio 218.39 e IVA 0.00 (D-02) | 1 |
+| CA-07 | Producto de tarifa 0 % (`LIB-CONT`) | Se calcula el IVA | Esa línea no genera IVA | 1 |
+| CA-08 | Cliente con 5 % de descuento (`debtor_no` 2) | Se agregan líneas | Cada línea lleva el 5 % | 1 |
+| CA-09 | Una línea con cantidad, precio y descuento | Se calcula su total | `cantidad × precio × (1 − descuento)`, a 2 decimales con `AwayFromZero` | 1 |
+| CA-10 | Precios sin IVA (líneas de DOR-04) | Se calcula el IVA | 327.11 (sobre la suma), no 327.12 | 1 |
+| CA-11 | Precios con IVA incluido (líneas de DOR-01) | Se calcula el IVA | 4.08 (D-03) | 1 |
+| CA-12 | Cualquier documento | Se devuelven los montos | `subtotal = total − IVA` | 1 |
+| CA-13 | Falta cliente, sucursal o fecha | Se guarda | Se rechaza con un mensaje | 1 |
+| CA-14 | Ninguna línea | Se guarda | Se rechaza | 1 |
+| CA-15 | Cantidad negativa o descuento fuera de 0-100 % | Se guarda | Se rechaza | 1 |
+| CA-16 | Cliente o producto inexistente | Se guarda | Se rechaza y no se crea nada | 1 |
+| CA-17 | Stock insuficiente y `allow_negative_stock` = 0 | Se guarda un pedido o una cotización | Se rechaza | 2 |
+| CA-18 | Fecha de entrega o validez anterior a la del documento | Se guarda | Se rechaza | 2 |
+| CA-19 | Venta a crédito sin destinatario de entrega, o pedido sin dirección | Se guarda | Se rechaza; la cotización no exige dirección | 2 |
+| CA-20 | Una cotización del sistema nuevo | Se convierte en pedido | El pedido copia las cantidades pendientes y la cotización suma lo pedido, incluida la cantidad editada (S7) | 2 |
+| CA-21 | Cliente en espera (`dissallow_invoices`) | Se elige como cliente | Se muestra el error. **Por verificar:** si además impide guardar (D-06) | 2 |
+| CA-22 | Precio menor que el costo estándar | Se guarda | Se guarda y devuelve un aviso | 2 |
+| CA-23 | Cotizaciones vencidas, convertidas o documentos de valor 0 | Se lista | No aparecen, salvo que se pida ver todo | 2 |
+| CA-24 | Cliente Mayorista | Se agrega `MON-24` | Precio 196.55: 218.39 × 0.9 a 2 decimales (D-04) | 1 |
+| CA-25 | Sucursal, precio o descuento indicados por el vendedor | Se guarda | Se usan esos valores; si no vienen, precio de lista y descuento del cliente (D-05) | 1 |
+| CA-26 | Un pedido con cantidades entregadas | Se baja una cantidad por debajo de lo entregado | Se rechaza | 2 |
+| CA-27 | Un pedido sin entregas | Se cancela | Se borra; la cotización de origen conserva su `qty_sent` (S8) | 2 |
+| CA-28 | Un pedido con entregas | Se cancela | Se cierra: la cantidad queda igual a lo entregado | 2 |
+| CA-29 | Una cotización guardada | Se cancela | Se borra | 2 |
+| CA-30 | Una cotización | Se convierte en pedido | El comentario del pedido es «Sales Quotation # n» (S14) | 2 |
+| CA-31 | Documentos con IVA aparte | Se lista | El valor mostrado no incluye impuestos (S11) | 2 |
+| CA-32 | Dos usuarios abren el mismo pedido o cotización y uno ya guardó | El otro guarda con la `version` anterior | Se rechaza con 409 y no cambia ni la cabecera ni las líneas (S5) | 2 |
+| CA-33 | Un cliente y líneas | Se llama a `POST /api/pedidos/calcular` | Devuelve cada línea con `precio` e `importe`, y subtotal, IVA y total iguales a los que daría `POST /api/pedidos`; no guarda nada ni consume número | 1 |
+| CA-34 | Pedidos guardados en `andina_nuevo` | Se pide `GET /api/pedidos` y `GET /api/pedidos/{numero}` | La lista sale del más nuevo al más viejo con número, cliente, nombre, fecha, estado y total; el detalle agrega líneas, subtotal, IVA y `version`; 404 si el número no existe | 1 |
 
 ## Casos dorados
 De `docs/casos-dorados.md`. Son facturas; este frente reproduce subtotal, IVA y total del pedido con las mismas líneas.
@@ -85,7 +86,7 @@ En esta etapa todas se replican menos S5, que se corrige, por indicación del 20
 | D-08. La numeración sigue el formato `PED-{00001}` y `COT-{00001}` | `0_reflines` | Replicar | El legado no ve los números del sistema nuevo y puede repetirlos |
 | D-09. Permite modificar y cancelar (cierra si hubo entregas, borra si no) | `app/sales/sales_order_entry.php:617-655` | Replicar | Solo documentos del sistema nuevo |
 | S1. En CHF redondea a 0.05 el impuesto que ocupa una posición fija | `app/sales/includes/cart_class.inc:524-528` | Replicar | Sin efecto: moneda extranjera fuera de alcance |
-| S2. El inventario dice que redondea el IVA por línea; los datos muestran redondeo sobre la suma (`PED-00001` = 2507.87, no 2507.88) | `app/taxes/tax_calc.inc:187-190`, `:231-236` | Replicar lo que muestran los datos | `tax_algorithm` = 1; falta confirmar el modo en el código |
+| S2. El inventario dice que redondea el IVA por línea; los datos muestran redondeo sobre la suma (`PED-00001` = 2507.87, no 2507.88) | `app/taxes/tax_calc.inc:187-190`, `:231-236` | Replicar lo que muestran los datos | Confirmado: `tax_algorithm` = 1 (`TCA_TOTALS`), el IVA va sobre la suma de netos (`docs/inventario/facturas.md`) |
 | S3. Decodifica entidades HTML en textos | `app/sales/includes/cart_class.inc:323-328` | Replicar | Comentarios y descripciones se guardan decodificados |
 | S4. El INSERT no escapa precio, cantidad ni descuento; el UPDATE sí | `app/sales/includes/db/sales_order_db.inc:63-67`, `:189-195` | Replicar | Sin efecto visible: EF Core usa parámetros |
 | S5. Si la `version` no coincide, las líneas se actualizan igual | `app/sales/includes/db/sales_order_db.inc:153-210` | Corregir | Grave: se perdían cambios sin aviso. CA-32 |
@@ -115,17 +116,7 @@ Fallos graves que hoy se replican y se corregirán cuando sea el momento. El mom
 | S9 | El borrado no revisa pagos asignados | Aplica cuando entren cobros |
 
 ## Contrato
-`POST /api/pedidos` sale de lo que llama la paridad (`tests/Andina.Ventas.Paridad/ApiNuevo.cs`); el resto es propuesta.
+Entrada, salida y códigos de error están en `docs/contrato-api.md`, sección «Frente pedidos».
 
-| Método y ruta | Entrada | Salida |
-|---|---|---|
-| `GET /api/salud` | | 200 |
-| `POST /api/pedidos` | `cliente` (`debtor_no`), `lineas[]` con `producto` (`stock_id`) y `cantidad`; opcionales `sucursal`, `fechaEntrega`, y `precio` y `descuento` por línea | `numero`, `subtotal`, `iva`, `total`, `avisos[]` |
-| `POST /api/cotizaciones` | Igual, con `validaHasta` | Igual |
-| `POST /api/cotizaciones/{numero}/pedido` | `lineas[]` (opcional, para editar cantidades) | El pedido creado |
-| `PUT /api/pedidos/{numero}`, `PUT /api/cotizaciones/{numero}` | Igual que al crear, con `version` | Documento actualizado con la nueva `version`; 409 si la enviada es anterior |
-| `DELETE /api/pedidos/{numero}`, `DELETE /api/cotizaciones/{numero}` | | 204 |
-| `GET /api/pedidos`, `GET /api/cotizaciones` | `todos` (opcional) | Lista |
-| `GET /api/pedidos/{numero}`, `GET /api/cotizaciones/{numero}` | | Documento con sus líneas y su `version` |
-
-Los errores de negocio responden 400 con un mensaje.
+- Corte 1: `POST /api/pedidos`, `POST /api/pedidos/calcular`, `GET /api/pedidos`, `GET /api/pedidos/{numero}`.
+- Corte 2: `POST /api/cotizaciones`, `POST /api/cotizaciones/{numero}/pedido`, `PUT` y `DELETE` de pedidos y cotizaciones, `GET /api/cotizaciones` y `GET /api/cotizaciones/{numero}`.
