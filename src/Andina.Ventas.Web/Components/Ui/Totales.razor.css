@@ -1,0 +1,21 @@
+.totales {
+    display: grid;
+    grid-template-columns: auto auto;
+    justify-content: end;
+    gap: var(--esp-2) var(--esp-6);
+    margin: var(--esp-4) 0;
+}
+
+dt {
+    color: var(--texto-suave);
+}
+
+dd {
+    margin: 0;
+    text-align: right;
+}
+
+.final {
+    font-size: var(--t-lg);
+    color: var(--texto);
+}

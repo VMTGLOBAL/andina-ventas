@@ -1,0 +1,9 @@
+main {
+    padding: var(--esp-6);
+}
+
+@media print {
+    main {
+        padding: 0;
+    }
+}

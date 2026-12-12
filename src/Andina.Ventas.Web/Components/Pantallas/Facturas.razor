@@ -1,0 +1,54 @@
+@page "/facturas"
+@rendermode InteractiveServer
+@inject IApiVentas Api
+
+<PageTitle>Facturas · Comercial Andina</PageTitle>
+
+<div class="encabezado">
+    <h1>Facturas</h1>
+</div>
+
+@if (facturas is null)
+{
+    <p>Cargando…</p>
+}
+else
+{
+    <Tarjeta>
+        @if (facturas.Count == 0)
+        {
+            <EstadoVacio>Aún no hay facturas. <a href="/pedidos">Factura un pedido desde su detalle</a>.</EstadoVacio>
+        }
+        else
+        {
+            <Tabla Filas="facturas.Count" data-prueba="tabla-facturas">
+                <Encabezado>
+                    <th scope="col">Número</th>
+                    <th scope="col">Cliente</th>
+                    <th scope="col">Fecha</th>
+                    <th scope="col" class="monto-col">Total</th>
+                </Encabezado>
+                <ChildContent>
+                    @foreach (var factura in facturas)
+                    {
+                        <tr @key="factura.Numero">
+                            <td><a href="/facturas/@Uri.EscapeDataString(factura.Numero)">@factura.Numero</a></td>
+                            <td>@factura.NombreCliente</td>
+                            <td>@Formatos.Fecha(factura.Fecha)</td>
+                            <td class="monto-col"><Monto Valor="factura.Total" /></td>
+                        </tr>
+                    }
+                </ChildContent>
+            </Tabla>
+        }
+    </Tarjeta>
+
+    <MarcaLista />
+}
+
+@code {
+    IReadOnlyList<FacturaResumen>? facturas;
+
+    protected override async Task OnInitializedAsync() =>
+        facturas = [.. (await Api.FacturasAsync()).OrderByDescending(f => f.Fecha)];
+}

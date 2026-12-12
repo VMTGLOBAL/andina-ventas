@@ -1,0 +1,59 @@
+@page "/facturas/{Numero}"
+@rendermode InteractiveServer
+@inject IApiVentas Api
+
+<PageTitle>Factura @Numero · Comercial Andina</PageTitle>
+
+@if (!cargado)
+{
+    <p>Cargando…</p>
+}
+else if (factura is null)
+{
+    <Aviso Mensaje="La factura no existe" data-prueba="error" />
+    <MarcaLista />
+}
+else
+{
+    <div class="encabezado">
+        <div class="titulo">
+            <h1>Factura <span data-prueba="numero-factura">@factura.Numero</span></h1>
+            <Insignia Texto="@factura.EstadoPedido" data-prueba="estado-pedido" />
+        </div>
+        <div class="acciones">
+            <Boton Texto="Imprimir" Href="@($"/facturas/{Uri.EscapeDataString(factura.Numero)}/imprimir")"
+                   data-prueba="imprimir" />
+        </div>
+    </div>
+
+    <Tarjeta>
+        <dl class="datos">
+            <div><dt>Cliente</dt><dd>@factura.NombreCliente</dd></div>
+            <div><dt>Fecha</dt><dd>@Formatos.Fecha(factura.Fecha)</dd></div>
+            <div><dt>Pedido</dt><dd><a href="/pedidos/@Uri.EscapeDataString(factura.Pedido)">@factura.Pedido</a></dd></div>
+        </dl>
+    </Tarjeta>
+
+    <Tarjeta>
+        <TablaLineas Lineas="factura.Lineas" />
+        <Totales Subtotal="factura.Subtotal" Iva="factura.Iva" Total="factura.Total" Prueba="" />
+    </Tarjeta>
+
+    <MarcaLista />
+}
+
+@code {
+    [Parameter] public string Numero { get; set; } = "";
+
+    FacturaDetalle? factura;
+    bool cargado;
+
+    // CA-P13: se carga solo con el circuito listo, así ningún botón se pinta sin poder responder.
+    protected override async Task OnParametersSetAsync()
+    {
+        if (!RendererInfo.IsInteractive) return;
+
+        factura = await Api.FacturaAsync(Numero);
+        cargado = true;
+    }
+}

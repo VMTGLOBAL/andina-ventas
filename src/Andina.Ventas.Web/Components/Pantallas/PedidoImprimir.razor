@@ -1,0 +1,29 @@
+@page "/pedidos/{Numero}/imprimir"
+@layout LayoutImpresion
+@inject IApiVentas Api
+
+@* CA-P15. Sin @@rendermode: se abre e imprime sin circuito (CA-P16). *@
+<PageTitle>Pedido @Numero · Comercial Andina</PageTitle>
+
+@if (pedido is not null)
+{
+    <DocumentoImpreso Titulo="Pedido" Numero="@pedido.Numero" Fecha="pedido.Fecha" Cliente="@pedido.NombreCliente"
+                      Lineas="pedido.Lineas" Subtotal="pedido.Subtotal" Iva="pedido.Iva" Total="pedido.Total" />
+}
+else if (cargado)
+{
+    <Aviso Mensaje="El pedido no existe" />
+}
+
+@code {
+    [Parameter] public string Numero { get; set; } = "";
+
+    PedidoDetalle? pedido;
+    bool cargado;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        pedido = await Api.PedidoAsync(Numero);
+        cargado = true;
+    }
+}

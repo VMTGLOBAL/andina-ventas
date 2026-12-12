@@ -1,0 +1,58 @@
+@page "/pedidos"
+@rendermode InteractiveServer
+@inject IApiVentas Api
+
+<PageTitle>Pedidos · Comercial Andina</PageTitle>
+
+<div class="encabezado">
+    <h1>Pedidos</h1>
+    <Boton Texto="Nuevo pedido" Href="/pedidos/nuevo" data-prueba="@(pedidos is { Count: > 0 } ? "nuevo-pedido" : null)" />
+</div>
+
+@if (pedidos is null)
+{
+    <p>Cargando…</p>
+}
+else
+{
+    <Tarjeta>
+        @if (pedidos.Count == 0)
+        {
+            <EstadoVacio>Aún no hay pedidos. <a href="/pedidos/nuevo" data-prueba="nuevo-pedido">Crea el primero</a>.</EstadoVacio>
+        }
+        else
+        {
+            <Tabla Filas="pedidos.Count" data-prueba="tabla-pedidos">
+                <Encabezado>
+                    <th scope="col">Número</th>
+                    <th scope="col">Cliente</th>
+                    <th scope="col">Fecha</th>
+                    <th scope="col">Estado</th>
+                    <th scope="col" class="monto-col">Total</th>
+                </Encabezado>
+                <ChildContent>
+                    @foreach (var pedido in pedidos)
+                    {
+                        <tr @key="pedido.Numero">
+                            <td><a href="/pedidos/@Uri.EscapeDataString(pedido.Numero)">@pedido.Numero</a></td>
+                            <td>@pedido.NombreCliente</td>
+                            <td>@Formatos.Fecha(pedido.Fecha)</td>
+                            <td><Insignia Texto="@pedido.Estado" /></td>
+                            <td class="monto-col"><Monto Valor="pedido.Total" /></td>
+                        </tr>
+                    }
+                </ChildContent>
+            </Tabla>
+        }
+    </Tarjeta>
+
+    <MarcaLista />
+}
+
+@code {
+    IReadOnlyList<PedidoResumen>? pedidos;
+
+    // CA-P05: por fecha; dentro del mismo día se respeta el orden del API.
+    protected override async Task OnInitializedAsync() =>
+        pedidos = [.. (await Api.PedidosAsync()).OrderByDescending(p => p.Fecha)];
+}

@@ -1,0 +1,124 @@
+@page "/pedidos/{Numero}"
+@rendermode InteractiveServer
+@inject IApiVentas Api
+@inject NavigationManager Navegacion
+
+<PageTitle>Pedido @Numero · Comercial Andina</PageTitle>
+
+@if (!cargado)
+{
+    <p>Cargando…</p>
+}
+else if (pedido is null)
+{
+    <Aviso Mensaje="El pedido no existe" data-prueba="error" />
+    <MarcaLista />
+}
+else
+{
+    <div class="encabezado">
+        <div class="titulo">
+            <h1>Pedido <span data-prueba="numero-pedido">@pedido.Numero</span></h1>
+            <Insignia Texto="@pedido.Estado" data-prueba="estado-pedido" />
+        </div>
+        <div class="acciones">
+            <Boton Texto="Imprimir" Variante="VarianteBoton.Secundario"
+                   Href="@($"/pedidos/{Uri.EscapeDataString(pedido.Numero)}/imprimir")" data-prueba="imprimir" />
+            @if (pedido.Estado == "Pendiente")
+            {
+                <Boton Texto="Entregar" Variante="VarianteBoton.Secundario" AlPulsar="EntregarAsync"
+                       Deshabilitado="enCurso" data-prueba="entregar" />
+            }
+            @* CA-P09 *@
+            @if (pedido.Estado is "Pendiente" or "Entregado")
+            {
+                <Boton Texto="Facturar" AlPulsar="FacturarAsync" Deshabilitado="enCurso" data-prueba="facturar" />
+            }
+        </div>
+    </div>
+
+    @if (error is not null)
+    {
+        <Aviso Mensaje="@error" data-prueba="error" />
+    }
+
+    <Tarjeta>
+        <dl class="datos">
+            <div><dt>Cliente</dt><dd>@pedido.NombreCliente</dd></div>
+            <div><dt>Fecha</dt><dd>@Formatos.Fecha(pedido.Fecha)</dd></div>
+        </dl>
+    </Tarjeta>
+
+    <Tarjeta>
+        <TablaLineas Lineas="pedido.Lineas" />
+        <Totales Subtotal="pedido.Subtotal" Iva="pedido.Iva" Total="pedido.Total" Prueba="" />
+    </Tarjeta>
+
+    <MarcaLista />
+}
+
+@code {
+    [Parameter] public string Numero { get; set; } = "";
+
+    PedidoDetalle? pedido;
+    bool cargado;
+    bool enCurso;
+    string? error;
+
+    // CA-P13: se carga solo con el circuito listo, así ningún botón se pinta sin poder responder.
+    protected override async Task OnParametersSetAsync()
+    {
+        if (!RendererInfo.IsInteractive) return;
+
+        error = null;
+        enCurso = false;
+        await CargarAsync();
+    }
+
+    async Task CargarAsync()
+    {
+        pedido = await Api.PedidoAsync(Numero);
+        cargado = true;
+    }
+
+    // CA-P10
+    async Task FacturarAsync()
+    {
+        if (enCurso) return;
+        enCurso = true;
+        error = null;
+        var respuesta = await Api.FacturarAsync(Numero);
+        if (respuesta.Valor is { } factura)
+        {
+            Navegacion.NavigateTo($"/facturas/{Uri.EscapeDataString(factura.Numero)}");
+            return;
+        }
+
+        await FallarAsync(respuesta.Error, respuesta.Conflicto);
+    }
+
+    // CA-P18
+    async Task EntregarAsync()
+    {
+        if (enCurso) return;
+        enCurso = true;
+        error = null;
+        var respuesta = await Api.EntregarAsync(Numero);
+        if (respuesta.Valor is null)
+        {
+            await FallarAsync(respuesta.Error, respuesta.Conflicto);
+            return;
+        }
+
+        await CargarAsync();
+        enCurso = false;
+    }
+
+    async Task FallarAsync(string? mensaje, bool conflicto)
+    {
+        // Con 409 el estado en pantalla está viejo: se vuelve a leer.
+        if (conflicto) await CargarAsync();
+        error = mensaje;
+        enCurso = false;
+    }
+}

@@ -18,5 +18,8 @@ public static class Formatos
     /// De fracción a porcentaje: 0.15 → «15 %».
     public static string Porcentaje(decimal fraccion) => (fraccion * 100).ToString("0.##", Ecuador) + " %";
 
+    /// Sin ceros de relleno: 3.0000 → «3». También es el data-cantidad del documento.
+    public static string Cantidad(decimal valor) => valor.ToString("0.####", CultureInfo.InvariantCulture);
+
     static decimal Redondear(decimal valor) => Math.Round(valor, 2, MidpointRounding.AwayFromZero);
 }

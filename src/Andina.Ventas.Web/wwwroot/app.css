@@ -73,3 +73,59 @@ h1:focus {
     margin: 0;
     font-size: var(--t-xl);
 }
+
+
+/* Detalle de documentos. */
+.titulo,
+.acciones {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--esp-3);
+}
+
+.tarjeta + .tarjeta {
+    margin-top: var(--esp-5);
+}
+
+.datos {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--esp-4) var(--esp-7);
+    margin: 0 0 var(--esp-2);
+}
+
+.datos dt {
+    font-size: var(--t-sm);
+    color: var(--texto-suave);
+}
+
+.datos dd {
+    margin: 0;
+}
+
+/* Impresión del pedido y de la factura (CA-P16): A4, negro sobre blanco, sin botones. */
+@page {
+    size: A4;
+    margin: 15mm;
+}
+
+@media print {
+    :root {
+        --texto: #000000;
+        --texto-suave: #000000;
+        --fondo: #ffffff;
+        --superficie: #ffffff;
+        --sombra: none;
+    }
+
+    .solo-pantalla,
+    button,
+    #components-reconnect-modal {
+        display: none !important;
+    }
+
+    tr {
+        break-inside: avoid;
+    }
+}

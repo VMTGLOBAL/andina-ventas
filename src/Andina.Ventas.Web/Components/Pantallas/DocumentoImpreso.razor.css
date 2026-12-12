@@ -1,0 +1,29 @@
+.documento {
+    max-width: 800px;
+    margin: 0 auto;
+}
+
+.empresa {
+    margin: 0;
+    font-size: var(--t-lg);
+}
+
+h1 {
+    margin: var(--esp-2) 0 var(--esp-4);
+    font-size: var(--t-xl);
+}
+
+.solo-pantalla {
+    margin-top: var(--esp-4);
+    text-align: right;
+}
+
+@media print {
+    .documento {
+        max-width: none;
+    }
+
+    .documento ::deep .tarjeta {
+        padding: 0;
+    }
+}

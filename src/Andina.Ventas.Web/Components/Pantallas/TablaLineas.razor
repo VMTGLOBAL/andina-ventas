@@ -1,0 +1,31 @@
+@* Líneas de un pedido o factura; la usan el detalle y la impresión. *@
+<Tabla Filas="Lineas.Count">
+    <Encabezado>
+        <th scope="col">Código</th>
+        <th scope="col">Descripción</th>
+        <th scope="col" class="monto-col">Cantidad</th>
+        <th scope="col" class="monto-col">Precio sin IVA</th>
+        <th scope="col" class="monto-col">Importe</th>
+    </Encabezado>
+    <ChildContent>
+        @foreach (var linea in Lineas)
+        {
+            <tr data-prueba="@(Impresa ? "doc-linea" : null)"
+                data-codigo="@(Impresa ? linea.Producto : null)"
+                data-cantidad="@(Impresa ? Formatos.Cantidad(linea.Cantidad) : null)">
+                <td>@linea.Producto</td>
+                <td>@linea.Descripcion</td>
+                <td class="monto-col">@Formatos.Cantidad(linea.Cantidad)</td>
+                <td class="monto-col"><Monto Valor="linea.PrecioSinIva" /></td>
+                <td class="monto-col"><Monto Valor="linea.TotalLinea" /></td>
+            </tr>
+        }
+    </ChildContent>
+</Tabla>
+
+@code {
+    [Parameter, EditorRequired] public IReadOnlyList<LineaDocumento> Lineas { get; set; } = [];
+
+    /// Agrega los data-prueba del documento para imprimir.
+    [Parameter] public bool Impresa { get; set; }
+}

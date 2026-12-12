@@ -14,4 +14,17 @@ public interface IApiVentas
 
     /// De la más nueva a la más vieja.
     Task<IReadOnlyList<FacturaResumen>> FacturasAsync(CancellationToken ct = default);
+
+    /// Nulo si no existe.
+    Task<PedidoDetalle?> PedidoAsync(string numero, CancellationToken ct = default);
+
+    /// Nulo si no existe.
+    Task<FacturaDetalle?> FacturaAsync(string numero, CancellationToken ct = default);
+
+    /// Precios y totales sin guardar.
+    Task<RespuestaApi<CalculoPedido>> CalcularPedidoAsync(PeticionPedido peticion, CancellationToken ct = default);
+
+    Task<RespuestaApi<PedidoCreado>> CrearPedidoAsync(PeticionPedido peticion, CancellationToken ct = default);
+    Task<RespuestaApi<FacturaCreada>> FacturarAsync(string numeroPedido, CancellationToken ct = default);
+    Task<RespuestaApi<EntregaCreada>> EntregarAsync(string numeroPedido, CancellationToken ct = default);
 }
