@@ -162,7 +162,118 @@ public class PruebasPedidos
         Assert.Equal(((decimal)subtotal, (decimal)iva, (decimal)total), Montos(pedido));
     }
 
-    static readonly (Producto, decimal)[] UnaLinea = [(Datos.Productos[0], 1m)];
+    static readonly LineaPorArmar[] UnaLinea = [new(Datos.Productos[0], 1m)];
+
+    static async Task<Resultado<Pedido>> Intentar(string cliente, params LineaSolicitada[] lineas) =>
+        await new Doble().Servicio().CrearAsync(new PedidoSolicitado(cliente, null, lineas));
+
+    [Fact]
+    public async Task CA14_SinLineas_SeRechaza()
+    {
+        var resultado = await Intentar("8");
+
+        Assert.Equal("El pedido no tiene líneas", resultado.Error);
+    }
+
+    [Theory]
+    [InlineData(-1.0, null, "La cantidad no puede ser negativa")]
+    [InlineData(null, null, "Falta la cantidad")]
+    [InlineData(1.0, -0.01, "El descuento debe estar entre 0 y 100 %")]
+    [InlineData(1.0, 1.01, "El descuento debe estar entre 0 y 100 %")]
+    public async Task CA15_CantidadODescuentoInvalidos_SeRechaza(double? cantidad, double? descuento, string error)
+    {
+        var resultado = await Intentar("8",
+            new LineaSolicitada("MON-24", (decimal?)cantidad, Descuento: (decimal?)descuento));
+
+        Assert.Equal(error, resultado.Error);
+    }
+
+    [Theory]
+    [InlineData(0, 0, 0.00)] // el legado admite cantidad 0
+    [InlineData(1, 0, 218.39)]
+    [InlineData(1, 1, 0.00)]
+    public async Task CA15_EnLosLimites_SeAcepta(double cantidad, double descuento, double total)
+    {
+        var resultado = await Intentar("8",
+            new LineaSolicitada("MON-24", (decimal)cantidad, Descuento: (decimal)descuento));
+
+        Assert.Equal((decimal)total, resultado.Valor!.Total);
+    }
+
+    [Fact]
+    public async Task CA16_ClienteInexistente_SeRechaza()
+    {
+        var resultado = await Intentar("99", new LineaSolicitada("MON-24", 1));
+
+        Assert.Equal("El cliente no existe", resultado.Error);
+    }
+
+    [Fact]
+    public async Task CA16_UnProductoInexistente_RechazaTodoElPedido()
+    {
+        var resultado = await Intentar("8", new LineaSolicitada("MON-24", 1), new LineaSolicitada("NADA", 1));
+
+        Assert.Equal("El producto NADA no existe", resultado.Error);
+    }
+
+    [Fact]
+    public async Task CA16_UnaSucursalQueNoEsDelCliente_SeRechaza()
+    {
+        var resultado = await new Doble().Servicio().CrearAsync(
+            new PedidoSolicitado("8", null, [new LineaSolicitada("MON-24", 1)], "7"));
+
+        Assert.Equal("La sucursal no existe", resultado.Error);
+    }
+
+    [Fact]
+    public async Task CA24_ClienteMayorista_Mon24A19655()
+    {
+        var pedido = await Crear("1", ("MON-24", 1));
+
+        Assert.Equal(196.55m, Assert.Single(pedido.Lineas).Precio);
+        Assert.Equal((196.55m, 29.48m, 226.03m), Montos(pedido));
+    }
+
+    [Fact]
+    public async Task CA25_PrecioYDescuentoDelVendedor_SeUsan()
+    {
+        var resultado = await Intentar("2", new LineaSolicitada("MON-24", 2, Precio: 100.00m, Descuento: 0.10m));
+
+        var linea = Assert.Single(resultado.Valor!.Lineas);
+        Assert.Equal((100.00m, 0.10m, 180.00m), (linea.Precio, linea.Descuento, linea.Importe));
+        Assert.Equal((180.00m, 27.00m, 207.00m), Montos(resultado.Valor));
+    }
+
+    [Fact]
+    public async Task CA25_SinPrecioNiDescuento_TomaLaListaYElDescuentoDelCliente()
+    {
+        var resultado = await Intentar("2", new LineaSolicitada("MON-24", 1));
+
+        var linea = Assert.Single(resultado.Valor!.Lineas);
+        Assert.Equal((196.55m, 0.05m), (linea.Precio, linea.Descuento));
+    }
+
+    [Theory]
+    [InlineData(null, "1", 28.49)]
+    [InlineData("1", "1", 28.49)]
+    [InlineData("7", "7", 0.00)] // la sucursal elegida es exenta
+    public async Task CA25_LaSucursalIndicada_SeUsaConSuImpuesto(string? sucursal, string esperada, double iva)
+    {
+        var resultado = await new Doble().Servicio().CrearAsync(
+            new PedidoSolicitado("3", null, [new LineaSolicitada("MON-24", 1)], sucursal));
+
+        Assert.Equal((esperada, (decimal)iva, 218.39m),
+            (resultado.Valor!.Sucursal, resultado.Valor.Iva, resultado.Valor.Total));
+    }
+
+    [Fact]
+    public async Task CA25_UnPrecioQueDejaElTotalNegativo_SeRechazaConElTextoDelLegado()
+    {
+        // S15 de la tabla de decisiones.
+        var resultado = await Intentar("8", new LineaSolicitada("MON-24", 1, Precio: -5m));
+
+        Assert.Equal("Invoice total amount cannot be less than zero.", resultado.Error);
+    }
 
     [Fact]
     public void CA13_SinCliente_SeRechaza()

@@ -11,17 +11,21 @@ public static class Datos
     public static readonly DateOnly Hoy = new(2026, 12, 12);
 
     static Cliente Cliente(string codigo, ListaPrecios lista, decimal descuento = 0m, bool exento = false,
-        bool bloqueado = false, string? sucursal = "1") =>
-        new(codigo, $"Cliente {codigo}", lista, descuento, exento, bloqueado, sucursal);
+        bool bloqueado = false, bool sinSucursal = false) =>
+        new(codigo, $"Cliente {codigo}", lista, descuento, exento, bloqueado,
+            sinSucursal ? [] : [new SucursalCliente("1", exento)]);
 
     public static readonly Cliente[] Clientes =
     [
         Cliente("1", Mayorista),
         Cliente("2", Mayorista, descuento: 0.05m),
+        // Dos sucursales: la primera paga IVA y la segunda es exenta.
+        new("3", "Cliente 3", Minorista, 0m, Exento: false, Bloqueado: false,
+            [new SucursalCliente("1", Exenta: false), new SucursalCliente("7", Exenta: true)]),
         Cliente("4", Minorista, exento: true),
         Cliente("5", Minorista, bloqueado: true),
         Cliente("8", Minorista),
-        Cliente("9", Minorista, sucursal: null),
+        Cliente("9", Minorista, sinSucursal: true),
     ];
 
     // Como en el legado: el precio se guarda en la lista Minorista y ya trae el IVA.
@@ -87,7 +91,14 @@ public sealed class Doble : IRepositorioClientes, IRepositorioProductos, IRefere
 
     public Task GuardarAsync(Pedido pedido, CancellationToken ct = default)
     {
+        pedido.Id = Guardados.Count + 1; // en la base lo asigna el autoincremental
         Guardados.Add(pedido);
         return Task.CompletedTask;
     }
+
+    Task<IReadOnlyList<Pedido>> IRepositorioPedidos.TodosAsync(CancellationToken ct) =>
+        Task.FromResult<IReadOnlyList<Pedido>>(Guardados);
+
+    Task<Pedido?> IRepositorioPedidos.BuscarAsync(string numero, CancellationToken ct) =>
+        Task.FromResult(Guardados.FirstOrDefault(p => p.Numero == numero));
 }

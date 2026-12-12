@@ -1,4 +1,5 @@
 using Andina.Ventas.Dominio;
+using Microsoft.EntityFrameworkCore;
 
 namespace Andina.Ventas.Api.Datos;
 
@@ -11,4 +12,11 @@ public sealed class RepositorioPedidos(NuevoContext nuevo) : IRepositorioPedidos
         nuevo.Pedidos.Add(pedido);
         await nuevo.SaveChangesAsync(ct);
     }
+
+    // Las líneas son parte del pedido (owned): EF las trae con él.
+    public async Task<IReadOnlyList<Pedido>> TodosAsync(CancellationToken ct = default) =>
+        await nuevo.Pedidos.AsNoTracking().ToListAsync(ct);
+
+    public Task<Pedido?> BuscarAsync(string numero, CancellationToken ct = default) =>
+        nuevo.Pedidos.AsNoTracking().FirstOrDefaultAsync(p => p.Numero == numero, ct);
 }

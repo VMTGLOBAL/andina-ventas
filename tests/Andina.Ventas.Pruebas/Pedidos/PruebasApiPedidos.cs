@@ -115,6 +115,187 @@ public class PruebasApiPedidos
         await RechazadoSinGuardar(doble, await Post(doble, Peticion("5")), "El cliente está bloqueado");
     }
 
+    static object SinLineas => new { cliente = "8", lineas = Array.Empty<object>() };
+
+    [Theory]
+    [InlineData("""{"cliente":"8","lineas":[]}""")]
+    [InlineData("""{"cliente":"8"}""")]
+    public async Task CA14_SinLineas_Responde422YNoGuarda(string cuerpo)
+    {
+        var doble = new Doble();
+
+        var respuesta = await Api(doble).PostAsync("/api/pedidos",
+            new StringContent(cuerpo, Encoding.UTF8, "application/json"));
+
+        await RechazadoSinGuardar(doble, respuesta, "El pedido no tiene líneas");
+    }
+
+    [Fact]
+    public async Task CA15_CantidadNegativa_Responde422YNoGuarda()
+    {
+        var doble = new Doble();
+
+        var respuesta = await Post(doble, new { cliente = "8", lineas = new[] { new { producto = "MON-24", cantidad = -1 } } });
+
+        await RechazadoSinGuardar(doble, respuesta, "La cantidad no puede ser negativa");
+    }
+
+    [Fact]
+    public async Task CA16_ProductoInexistente_Responde422YNoGuarda()
+    {
+        var doble = new Doble();
+
+        var respuesta = await Post(doble, new { cliente = "8", lineas = new[] { new { producto = "NADA", cantidad = 1 } } });
+
+        await RechazadoSinGuardar(doble, respuesta, "El producto NADA no existe");
+    }
+
+    [Fact]
+    public async Task CA25_PrecioDescuentoSucursalYEntrega_LleganAlPedido()
+    {
+        var doble = new Doble();
+
+        var respuesta = await Post(doble, new
+        {
+            cliente = "3",
+            sucursal = "7",
+            fechaEntrega = "2026-12-20",
+            lineas = new[] { new { producto = "MON-24", cantidad = 2, precio = 100.00m, descuento = 0.10m } },
+        });
+
+        Assert.Equal(HttpStatusCode.Created, respuesta.StatusCode);
+        var pedido = Assert.Single(doble.Guardados);
+        Assert.Equal(("7", new DateOnly(2026, 12, 20), 180.00m), (pedido.Sucursal, pedido.FechaEntrega, pedido.Total));
+    }
+
+    [Fact]
+    public async Task CA33_Calcular_DevuelveLineasYMontosSinGuardarNiConsumirNumero()
+    {
+        var doble = new Doble();
+
+        var respuesta = await Api(doble).PostAsJsonAsync("/api/pedidos/calcular",
+            new { cliente = "1", lineas = new[] { new { producto = "MON-24", cantidad = 3 } } });
+
+        Assert.Equal(HttpStatusCode.OK, respuesta.StatusCode);
+        Assert.Equal(
+            """{"lineas":[{"producto":"MON-24","descripcion":"Producto MON-24","cantidad":3,"precio":196.55,"importe":589.65}],"subtotal":589.65,"iva":88.45,"total":678.10}""",
+            await respuesta.Content.ReadAsStringAsync());
+        Assert.Empty(doble.Guardados);
+        Assert.Equal(0, doble.UltimoNumero);
+    }
+
+    [Theory]
+    [InlineData("8", "LIB-CONT:2,PAP-A4:3,MOU-INAL:1")]
+    [InlineData("2", "TON-85A:20,PAP-A4:60,TEC-USB:15")]
+    [InlineData("4", "MON-24:1,SRV-INST:2")]
+    [InlineData("1", "LAP-14:2,MON-24:2,CAB-HDMI:4")]
+    public async Task CA33_Calcular_DaLosMismosMontosQueCrear(string cliente, string lineas)
+    {
+        var api = Api(new Doble());
+        var peticion = new
+        {
+            cliente,
+            lineas = lineas.Split(',').Select(l => l.Split(':'))
+                .Select(l => new { producto = l[0], cantidad = int.Parse(l[1]) }).ToArray(),
+        };
+
+        var calculado = await (await api.PostAsJsonAsync("/api/pedidos/calcular", peticion))
+            .Content.ReadFromJsonAsync<JsonElement>();
+        var creado = await (await api.PostAsJsonAsync("/api/pedidos", peticion))
+            .Content.ReadFromJsonAsync<JsonElement>();
+
+        foreach (var campo in new[] { "subtotal", "iva", "total" })
+            Assert.Equal(creado.GetProperty(campo).GetRawText(), calculado.GetProperty(campo).GetRawText());
+    }
+
+    [Fact]
+    public async Task CA33_Calcular_RechazaLoMismoQueCrear()
+    {
+        var doble = new Doble();
+        var api = Api(doble);
+
+        await RechazadoSinGuardar(doble, await api.PostAsJsonAsync("/api/pedidos/calcular", Peticion("5")),
+            "El cliente está bloqueado");
+        await RechazadoSinGuardar(doble, await api.PostAsJsonAsync("/api/pedidos/calcular", SinLineas),
+            "El pedido no tiene líneas");
+    }
+
+    [Fact]
+    public async Task CA34_SinPedidos_LaListaSaleVacia() =>
+        Assert.Equal("[]", await Api(new Doble()).GetStringAsync("/api/pedidos"));
+
+    [Fact]
+    public async Task CA34_Lista_DelMasNuevoAlMasViejo()
+    {
+        var api = Api(new Doble());
+        await api.PostAsJsonAsync("/api/pedidos", Peticion("8"));
+        await api.PostAsJsonAsync("/api/pedidos", Peticion("1"));
+
+        var lista = await api.GetStringAsync("/api/pedidos");
+
+        Assert.Equal(
+            """[{"numero":"PED-00002","cliente":"1","nombreCliente":"Cliente 1","fecha":"2026-12-12","estado":"Pendiente","total":226.03},{"numero":"PED-00001","cliente":"8","nombreCliente":"Cliente 8","fecha":"2026-12-12","estado":"Pendiente","total":218.39}]""",
+            lista);
+    }
+
+    /// Un pedido como vuelve de la base: cantidad y precio con cuatro decimales.
+    static Pedido Guardado(bool preciosConIva, decimal tarifa) => new()
+    {
+        Id = 1,
+        Numero = "PED-00004",
+        Cliente = "8",
+        NombreCliente = "Cliente 8",
+        Sucursal = "1",
+        Fecha = Datos.Hoy,
+        FechaEntrega = Datos.Hoy,
+        PreciosConIva = preciosConIva,
+        Subtotal = 570.00m,
+        Iva = 85.17m,
+        Total = 655.17m,
+        Lineas =
+        [
+            new LineaPedido { Orden = 2, Producto = "LIB-CONT", Descripcion = "Libro", Cantidad = 2.5000m, Precio = 18.0000m, Importe = 45.00m },
+            new LineaPedido { Orden = 1, Producto = "MON-24", Descripcion = "Monitor", Cantidad = 3.0000m, Precio = 218.3900m, TarifaIva = tarifa, Importe = 655.17m },
+        ],
+    };
+
+    [Theory]
+    [InlineData(true, 0.15, "189.90")] // con IVA incluido se le quita
+    [InlineData(false, 0.15, "218.39")] // IVA aparte: el precio ya es sin IVA
+    [InlineData(true, 0, "218.39")] // sin IVA que quitar (exento o tarifa 0)
+    public async Task CA34_Detalle_AgregaLineasSubtotalIvaYVersion(bool preciosConIva, double tarifa, string sinIva)
+    {
+        var doble = new Doble();
+        doble.Guardados.Add(Guardado(preciosConIva, (decimal)tarifa));
+
+        var detalle = await Api(doble).GetStringAsync("/api/pedidos/PED-00004");
+
+        Assert.Equal(
+            """{"numero":"PED-00004","cliente":"8","nombreCliente":"Cliente 8","fecha":"2026-12-12","estado":"Pendiente","total":655.17,"lineas":[{"producto":"MON-24","descripcion":"Monitor","cantidad":3,"precioSinIva":SIN_IVA,"totalLinea":655.17},{"producto":"LIB-CONT","descripcion":"Libro","cantidad":2.5,"precioSinIva":18.00,"totalLinea":45.00}],"subtotal":570.00,"iva":85.17,"version":1}"""
+                .Replace("SIN_IVA", sinIva),
+            detalle);
+    }
+
+    [Fact]
+    public async Task CA34_ClienteExento_LaLineaNoLlevaIvaQueQuitar()
+    {
+        var api = Api(new Doble());
+        await api.PostAsJsonAsync("/api/pedidos", Peticion("4"));
+
+        var detalle = await api.GetFromJsonAsync<JsonElement>("/api/pedidos/PED-00001");
+
+        Assert.Equal(218.39m, detalle.GetProperty("lineas")[0].GetProperty("precioSinIva").GetDecimal());
+    }
+
+    [Fact]
+    public async Task CA34_NumeroQueNoExiste_404()
+    {
+        var respuesta = await Api(new Doble()).GetAsync("/api/pedidos/PED-99999");
+
+        Assert.Equal(HttpStatusCode.NotFound, respuesta.StatusCode);
+        Assert.Equal("""{"error":"El pedido no existe"}""", await respuesta.Content.ReadAsStringAsync());
+    }
+
     [Fact]
     public async Task CA13_JsonQueNoSeLee_Responde400ConError()
     {

@@ -7,7 +7,11 @@ public enum EstadoPedido
     Facturado,
 }
 
+/// Lo que se pide en una línea; sin Precio o Descuento se usan el de la lista y el del cliente.
+public sealed record LineaPorArmar(Producto Producto, decimal Cantidad, decimal? Precio = null, decimal? Descuento = null);
+
 /// Precio va en los términos de la lista del cliente; Importe es el total de la línea.
+/// TarifaIva es la que se aplicó: 0 en los productos de tarifa 0 y en las sucursales exentas.
 public sealed class LineaPedido
 {
     public int Orden { get; init; }
@@ -22,7 +26,7 @@ public sealed class LineaPedido
 
 public sealed class Pedido
 {
-    public int Id { get; init; }
+    public int Id { get; set; }
     public string Numero { get; set; } = "";
     public string Cliente { get; init; } = "";
     public string NombreCliente { get; init; } = "";
@@ -37,41 +41,60 @@ public sealed class Pedido
     public int Version { get; set; } = 1;
     public List<LineaPedido> Lineas { get; init; } = [];
 
+    // CA-34: el precio de la línea sin el IVA que pueda llevar dentro.
+    public decimal PrecioSinIva(LineaPedido linea) =>
+        PreciosConIva ? CalculadoraIva.Neto(linea.Precio, linea.TarifaIva) : Dinero.Redondear(linea.Precio);
+
     /// Arma un pedido Pendiente, todavía sin número.
     public static Resultado<Pedido> Crear(Cliente? cliente, string? sucursal, DateOnly? fecha, DateOnly? fechaEntrega,
-        IReadOnlyList<(Producto Producto, decimal Cantidad)> lineas)
+        IReadOnlyList<LineaPorArmar> lineas)
     {
+        static Resultado<Pedido> Falla(string error) => Resultado<Pedido>.Falla(error);
+
         // CA-13
-        if (cliente is null) return Resultado<Pedido>.Falla("Falta el cliente");
-        if (cliente.ParaDocumento() is { Exito: false } rechazo) return Resultado<Pedido>.Falla(rechazo.Error);
-        if (string.IsNullOrWhiteSpace(sucursal)) return Resultado<Pedido>.Falla("Falta la sucursal");
-        if (fecha is not { } dia) return Resultado<Pedido>.Falla("Falta la fecha");
+        if (cliente is null) return Falla("Falta el cliente");
+        if (cliente.ParaDocumento() is { Exito: false } rechazo) return Falla(rechazo.Error);
+        if (string.IsNullOrWhiteSpace(sucursal)) return Falla("Falta la sucursal");
+        // CA-16 y CA-25: la sucursal tiene que ser del cliente; su grupo de impuesto es el del pedido.
+        if (cliente.Sucursales?.FirstOrDefault(s => s.Codigo == sucursal) is not { } elegida)
+            return Falla("La sucursal no existe");
+        if (fecha is not { } dia) return Falla("Falta la fecha");
+        // CA-14
+        if (lineas.Count == 0) return Falla("El pedido no tiene líneas");
 
         var detalle = new List<LineaPedido>(lineas.Count);
         var calculo = new List<LineaCalculo>(lineas.Count);
-        foreach (var (producto, cantidad) in lineas)
+        foreach (var pedida in lineas)
         {
-            // CA-04 y CA-05: el precio es el de la lista del cliente.
-            if (cliente.Lista.Precio(producto) is not { } precio)
-                return Resultado<Pedido>.Falla($"El producto {producto.Codigo} no tiene precio");
+            // CA-15: la cantidad 0 se admite, como en el legado.
+            if (pedida.Cantidad < 0) return Falla("La cantidad no puede ser negativa");
+            if (pedida.Descuento is < 0 or > 1) return Falla("El descuento debe estar entre 0 y 100 %");
 
-            // CA-08: cada línea lleva el descuento del cliente.
-            var linea = new LineaCalculo(cantidad, precio, producto.TarifaIva, cliente.Descuento);
+            // CA-25: lo que indique el vendedor; si no, CA-04 y CA-05 (lista) y CA-08 (descuento del cliente).
+            var producto = pedida.Producto;
+            var precio = pedida.Precio is { } indicado ? Dinero.Redondear(indicado) : cliente.Lista.Precio(producto);
+            if (precio is not { } unitario) return Falla($"El producto {producto.Codigo} no tiene precio");
+
+            var tarifa = elegida.Exenta ? 0m : producto.TarifaIva;
+            var linea = new LineaCalculo(pedida.Cantidad, unitario, tarifa, pedida.Descuento ?? cliente.Descuento);
             calculo.Add(linea);
             detalle.Add(new LineaPedido
             {
                 Orden = detalle.Count + 1,
                 Producto = producto.Codigo,
                 Descripcion = producto.Descripcion,
-                Cantidad = cantidad,
-                Precio = precio,
-                Descuento = cliente.Descuento,
-                TarifaIva = producto.TarifaIva,
+                Cantidad = linea.Cantidad,
+                Precio = linea.Precio,
+                Descuento = linea.Descuento,
+                TarifaIva = linea.TarifaIva,
                 Importe = CalculadoraIva.TotalLinea(linea),
             });
         }
 
-        var totales = CalculadoraIva.Calcular(cliente, calculo);
+        var totales = CalculadoraIva.Calcular(cliente with { Exento = elegida.Exenta }, calculo);
+        // S15: mismo texto que el legado.
+        if (totales.Total < 0) return Falla("Invoice total amount cannot be less than zero.");
+
         return Resultado<Pedido>.Ok(new Pedido
         {
             Cliente = cliente.Codigo,
