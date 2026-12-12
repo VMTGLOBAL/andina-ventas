@@ -41,6 +41,39 @@ public sealed class Pedido
     public int Version { get; set; } = 1;
     public List<LineaPedido> Lineas { get; init; } = [];
 
+    /// Entrega el pedido completo; la entrega sale todavía sin número.
+    public Resultado<Entrega> Entregar(DateOnly fecha)
+    {
+        // CA-04 de entregas
+        if (Estado != EstadoPedido.Pendiente) return Resultado<Entrega>.Falla("El pedido ya está entregado");
+
+        Estado = EstadoPedido.Entregado;
+        Version++;
+        // CA-01 y CA-03 de entregas: todas las líneas y los montos del pedido.
+        return Resultado<Entrega>.Ok(new Entrega
+        {
+            PedidoId = Id,
+            Pedido = Numero,
+            Fecha = fecha,
+            Subtotal = Subtotal,
+            Iva = Iva,
+            Total = Total,
+            Lineas =
+            [
+                .. Lineas.OrderBy(l => l.Orden).Select(l => new LineaEntrega
+                {
+                    Orden = l.Orden,
+                    Producto = l.Producto,
+                    Descripcion = l.Descripcion,
+                    Cantidad = l.Cantidad,
+                    Precio = l.Precio,
+                    Descuento = l.Descuento,
+                    Importe = l.Importe,
+                }),
+            ],
+        });
+    }
+
     // CA-34: el precio de la línea sin el IVA que pueda llevar dentro.
     public decimal PrecioSinIva(LineaPedido linea) =>
         PreciosConIva ? CalculadoraIva.Neto(linea.Precio, linea.TarifaIva) : Dinero.Redondear(linea.Precio);

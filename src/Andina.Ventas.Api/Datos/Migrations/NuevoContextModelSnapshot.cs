@@ -38,6 +38,61 @@ namespace Andina.Ventas.Api.Datos.Migrations
                     b.ToTable("numeracion", (string)null);
                 });
 
+            modelBuilder.Entity("Andina.Ventas.Dominio.Entrega", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int")
+                        .HasColumnName("id");
+
+                    MySqlPropertyBuilderExtensions.UseMySqlIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<DateOnly>("Fecha")
+                        .HasColumnType("date")
+                        .HasColumnName("fecha");
+
+                    b.Property<decimal>("Iva")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("decimal(18,2)")
+                        .HasColumnName("iva");
+
+                    b.Property<string>("Numero")
+                        .IsRequired()
+                        .HasMaxLength(30)
+                        .HasColumnType("varchar(30)")
+                        .HasColumnName("numero");
+
+                    b.Property<string>("Pedido")
+                        .IsRequired()
+                        .HasMaxLength(30)
+                        .HasColumnType("varchar(30)")
+                        .HasColumnName("pedido");
+
+                    b.Property<int>("PedidoId")
+                        .HasColumnType("int")
+                        .HasColumnName("pedido_id");
+
+                    b.Property<decimal>("Subtotal")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("decimal(18,2)")
+                        .HasColumnName("subtotal");
+
+                    b.Property<decimal>("Total")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("decimal(18,2)")
+                        .HasColumnName("total");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("Numero")
+                        .IsUnique();
+
+                    b.HasIndex("PedidoId")
+                        .IsUnique();
+
+                    b.ToTable("entregas", (string)null);
+                });
+
             modelBuilder.Entity("Andina.Ventas.Dominio.Pedido", b =>
                 {
                     b.Property<int>("Id")
@@ -115,6 +170,67 @@ namespace Andina.Ventas.Api.Datos.Migrations
                         .IsUnique();
 
                     b.ToTable("pedidos", (string)null);
+                });
+
+            modelBuilder.Entity("Andina.Ventas.Dominio.Entrega", b =>
+                {
+                    b.HasOne("Andina.Ventas.Dominio.Pedido", null)
+                        .WithMany()
+                        .HasForeignKey("PedidoId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.OwnsMany("Andina.Ventas.Dominio.LineaEntrega", "Lineas", b1 =>
+                        {
+                            b1.Property<int>("EntregaId")
+                                .HasColumnType("int")
+                                .HasColumnName("entrega_id");
+
+                            b1.Property<int>("Orden")
+                                .HasColumnType("int")
+                                .HasColumnName("orden");
+
+                            b1.Property<decimal>("Cantidad")
+                                .HasPrecision(18, 4)
+                                .HasColumnType("decimal(18,4)")
+                                .HasColumnName("cantidad");
+
+                            b1.Property<string>("Descripcion")
+                                .IsRequired()
+                                .HasMaxLength(200)
+                                .HasColumnType("varchar(200)")
+                                .HasColumnName("descripcion");
+
+                            b1.Property<decimal>("Descuento")
+                                .HasPrecision(9, 6)
+                                .HasColumnType("decimal(9,6)")
+                                .HasColumnName("descuento");
+
+                            b1.Property<decimal>("Importe")
+                                .HasPrecision(18, 2)
+                                .HasColumnType("decimal(18,2)")
+                                .HasColumnName("importe");
+
+                            b1.Property<decimal>("Precio")
+                                .HasPrecision(18, 4)
+                                .HasColumnType("decimal(18,4)")
+                                .HasColumnName("precio");
+
+                            b1.Property<string>("Producto")
+                                .IsRequired()
+                                .HasMaxLength(20)
+                                .HasColumnType("varchar(20)")
+                                .HasColumnName("producto");
+
+                            b1.HasKey("EntregaId", "Orden");
+
+                            b1.ToTable("entrega_lineas", (string)null);
+
+                            b1.WithOwner()
+                                .HasForeignKey("EntregaId");
+                        });
+
+                    b.Navigation("Lineas");
                 });
 
             modelBuilder.Entity("Andina.Ventas.Dominio.Pedido", b =>

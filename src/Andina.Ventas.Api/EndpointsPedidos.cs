@@ -79,6 +79,6 @@ public static class EndpointsPedidos
         api.MapGet("/{numero}", async (string numero, ServicioPedidos servicio, CancellationToken ct) =>
             await servicio.BuscarAsync(numero, ct) is { } pedido
                 ? Results.Ok(PedidoDetalleDto.De(pedido))
-                : Results.NotFound(new { error = "El pedido no existe" }));
+                : ErroresHttp.NoExiste("El pedido no existe"));
     }
 }

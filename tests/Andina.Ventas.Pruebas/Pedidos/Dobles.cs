@@ -54,14 +54,26 @@ public sealed class RelojFijo : TimeProvider
 }
 
 public sealed class Doble : IRepositorioClientes, IRepositorioProductos, IReferenciasLegado, IContadorDocumentos,
-    IRepositorioPedidos
+    IRepositorioPedidos, IRepositorioEntregas
 {
     public List<string> ReferenciasDelLegado { get; } = [];
-    public int UltimoNumero { get; set; }
+    public string? Patron { get; set; }
+    public Dictionary<TipoDocumento, int> Contadores { get; } = [];
     public List<Pedido> Guardados { get; } = [];
+    public List<Entrega> Entregas { get; } = [];
+
+    /// El contador de pedidos.
+    public int UltimoNumero
+    {
+        get => Contadores.GetValueOrDefault(TipoDocumento.Pedido);
+        set => Contadores[TipoDocumento.Pedido] = value;
+    }
 
     public ServicioPedidos Servicio() =>
         new(this, this, new ServicioNumeracion(this, this), this, new RelojFijo());
+
+    public ServicioEntregas ServicioEntregas() =>
+        new(this, this, new ServicioNumeracion(this, this), new RelojFijo());
 
     Task<IReadOnlyList<Cliente>> IRepositorioClientes.TodosAsync(CancellationToken ct) =>
         Task.FromResult<IReadOnlyList<Cliente>>(Datos.Clientes);
@@ -76,16 +88,23 @@ public sealed class Doble : IRepositorioClientes, IRepositorioProductos, IRefere
         Task.FromResult(Datos.Productos.FirstOrDefault(p => p.Codigo == codigo));
 
     public Task<string?> PatronAsync(TipoDocumento tipo, CancellationToken ct = default) =>
-        Task.FromResult<string?>(null);
+        Task.FromResult(Patron);
 
     public Task<IReadOnlyList<string>> ReferenciasAsync(TipoDocumento tipo, CancellationToken ct = default) =>
         Task.FromResult<IReadOnlyList<string>>(ReferenciasDelLegado);
 
-    public Task<int> UltimoAsync(TipoDocumento tipo, CancellationToken ct = default) => Task.FromResult(UltimoNumero);
+    public Task<int> UltimoAsync(TipoDocumento tipo, CancellationToken ct = default) =>
+        Task.FromResult(Contadores.GetValueOrDefault(tipo));
 
     public Task AnotarAsync(TipoDocumento tipo, int numero, CancellationToken ct = default)
     {
-        UltimoNumero = numero;
+        Contadores[tipo] = numero;
+        return Task.CompletedTask;
+    }
+
+    public Task GuardarAsync(Entrega entrega, CancellationToken ct = default)
+    {
+        Entregas.Add(entrega);
         return Task.CompletedTask;
     }
 

@@ -11,4 +11,5 @@ await app.MigrarNuevoAsync();
 app.UsarErroresDelContrato();
 app.MapearBaseComun();
 app.MapearPedidos();
+app.MapearEntregas();
 app.Run();

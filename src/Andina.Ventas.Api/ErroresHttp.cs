@@ -6,6 +6,10 @@ public static class ErroresHttp
     public static IResult Regla(string mensaje) =>
         Results.Json(new { error = mensaje }, statusCode: StatusCodes.Status422UnprocessableEntity);
 
+    public static IResult Conflicto(string mensaje) => Results.Conflict(new { error = mensaje });
+
+    public static IResult NoExiste(string mensaje) => Results.NotFound(new { error = mensaje });
+
     public static void UsarErroresDelContrato(this IApplicationBuilder app) => app.Use(async (contexto, siguiente) =>
     {
         try

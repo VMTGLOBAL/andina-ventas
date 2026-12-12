@@ -17,6 +17,7 @@ public sealed class RepositorioPedidos(NuevoContext nuevo) : IRepositorioPedidos
     public async Task<IReadOnlyList<Pedido>> TodosAsync(CancellationToken ct = default) =>
         await nuevo.Pedidos.AsNoTracking().ToListAsync(ct);
 
+    // Con seguimiento: entregar y facturar cambian su estado.
     public Task<Pedido?> BuscarAsync(string numero, CancellationToken ct = default) =>
-        nuevo.Pedidos.AsNoTracking().FirstOrDefaultAsync(p => p.Numero == numero, ct);
+        nuevo.Pedidos.FirstOrDefaultAsync(p => p.Numero == numero, ct);
 }

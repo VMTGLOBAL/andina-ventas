@@ -4,35 +4,18 @@ using System.Text;
 using System.Text.Json;
 using Andina.Ventas.Api.Datos;
 using Andina.Ventas.Dominio;
-using Microsoft.AspNetCore.Hosting;
-using Microsoft.AspNetCore.Mvc.Testing;
-using Microsoft.AspNetCore.TestHost;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Diagnostics;
-using Microsoft.Extensions.DependencyInjection;
 
 namespace Andina.Ventas.Pruebas.Pedidos;
 
 /// POST /api/pedidos en memoria, con dobles de los puertos.
 public class PruebasApiPedidos
 {
-    static HttpClient Api(Doble doble) =>
-        new WebApplicationFactory<LegadoContext>().WithWebHostBuilder(b =>
-        {
-            b.UseSetting("Nuevo:Migrar", "false");
-            b.ConfigureTestServices(s =>
-            {
-                s.AddSingleton<IRepositorioClientes>(doble);
-                s.AddSingleton<IRepositorioProductos>(doble);
-                s.AddSingleton<IReferenciasLegado>(doble);
-                s.AddSingleton<IContadorDocumentos>(doble);
-                s.AddSingleton<IRepositorioPedidos>(doble);
-                s.AddSingleton<TimeProvider>(new RelojFijo());
-            });
-        }).CreateClient();
+    static HttpClient ApiCon(Doble doble) => ApiEnMemoria.Con(doble);
 
     static Task<HttpResponseMessage> Post(Doble doble, object cuerpo) =>
-        Api(doble).PostAsJsonAsync("/api/pedidos", cuerpo);
+        ApiCon(doble).PostAsJsonAsync("/api/pedidos", cuerpo);
 
     static object Peticion(string? cliente) =>
         new { cliente, lineas = new[] { new { producto = "MON-24", cantidad = 1 } } };
@@ -124,7 +107,7 @@ public class PruebasApiPedidos
     {
         var doble = new Doble();
 
-        var respuesta = await Api(doble).PostAsync("/api/pedidos",
+        var respuesta = await ApiCon(doble).PostAsync("/api/pedidos",
             new StringContent(cuerpo, Encoding.UTF8, "application/json"));
 
         await RechazadoSinGuardar(doble, respuesta, "El pedido no tiene líneas");
@@ -173,7 +156,7 @@ public class PruebasApiPedidos
     {
         var doble = new Doble();
 
-        var respuesta = await Api(doble).PostAsJsonAsync("/api/pedidos/calcular",
+        var respuesta = await ApiCon(doble).PostAsJsonAsync("/api/pedidos/calcular",
             new { cliente = "1", lineas = new[] { new { producto = "MON-24", cantidad = 3 } } });
 
         Assert.Equal(HttpStatusCode.OK, respuesta.StatusCode);
@@ -191,7 +174,7 @@ public class PruebasApiPedidos
     [InlineData("1", "LAP-14:2,MON-24:2,CAB-HDMI:4")]
     public async Task CA33_Calcular_DaLosMismosMontosQueCrear(string cliente, string lineas)
     {
-        var api = Api(new Doble());
+        var api = ApiCon(new Doble());
         var peticion = new
         {
             cliente,
@@ -212,7 +195,7 @@ public class PruebasApiPedidos
     public async Task CA33_Calcular_RechazaLoMismoQueCrear()
     {
         var doble = new Doble();
-        var api = Api(doble);
+        var api = ApiCon(doble);
 
         await RechazadoSinGuardar(doble, await api.PostAsJsonAsync("/api/pedidos/calcular", Peticion("5")),
             "El cliente está bloqueado");
@@ -222,12 +205,12 @@ public class PruebasApiPedidos
 
     [Fact]
     public async Task CA34_SinPedidos_LaListaSaleVacia() =>
-        Assert.Equal("[]", await Api(new Doble()).GetStringAsync("/api/pedidos"));
+        Assert.Equal("[]", await ApiCon(new Doble()).GetStringAsync("/api/pedidos"));
 
     [Fact]
     public async Task CA34_Lista_DelMasNuevoAlMasViejo()
     {
-        var api = Api(new Doble());
+        var api = ApiCon(new Doble());
         await api.PostAsJsonAsync("/api/pedidos", Peticion("8"));
         await api.PostAsJsonAsync("/api/pedidos", Peticion("1"));
 
@@ -268,7 +251,7 @@ public class PruebasApiPedidos
         var doble = new Doble();
         doble.Guardados.Add(Guardado(preciosConIva, (decimal)tarifa));
 
-        var detalle = await Api(doble).GetStringAsync("/api/pedidos/PED-00004");
+        var detalle = await ApiCon(doble).GetStringAsync("/api/pedidos/PED-00004");
 
         Assert.Equal(
             """{"numero":"PED-00004","cliente":"8","nombreCliente":"Cliente 8","fecha":"2026-12-12","estado":"Pendiente","total":655.17,"lineas":[{"producto":"MON-24","descripcion":"Monitor","cantidad":3,"precioSinIva":SIN_IVA,"totalLinea":655.17},{"producto":"LIB-CONT","descripcion":"Libro","cantidad":2.5,"precioSinIva":18.00,"totalLinea":45.00}],"subtotal":570.00,"iva":85.17,"version":1}"""
@@ -279,7 +262,7 @@ public class PruebasApiPedidos
     [Fact]
     public async Task CA34_ClienteExento_LaLineaNoLlevaIvaQueQuitar()
     {
-        var api = Api(new Doble());
+        var api = ApiCon(new Doble());
         await api.PostAsJsonAsync("/api/pedidos", Peticion("4"));
 
         var detalle = await api.GetFromJsonAsync<JsonElement>("/api/pedidos/PED-00001");
@@ -290,7 +273,7 @@ public class PruebasApiPedidos
     [Fact]
     public async Task CA34_NumeroQueNoExiste_404()
     {
-        var respuesta = await Api(new Doble()).GetAsync("/api/pedidos/PED-99999");
+        var respuesta = await ApiCon(new Doble()).GetAsync("/api/pedidos/PED-99999");
 
         Assert.Equal(HttpStatusCode.NotFound, respuesta.StatusCode);
         Assert.Equal("""{"error":"El pedido no existe"}""", await respuesta.Content.ReadAsStringAsync());
@@ -299,7 +282,7 @@ public class PruebasApiPedidos
     [Fact]
     public async Task CA13_JsonQueNoSeLee_Responde400ConError()
     {
-        var respuesta = await Api(new Doble()).PostAsync("/api/pedidos",
+        var respuesta = await ApiCon(new Doble()).PostAsync("/api/pedidos",
             new StringContent("{ \"cliente\": ", Encoding.UTF8, "application/json"));
 
         Assert.Equal(HttpStatusCode.BadRequest, respuesta.StatusCode);

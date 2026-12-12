@@ -24,7 +24,15 @@ public interface IRepositorioPedidos
     Task GuardarAsync(Pedido pedido, CancellationToken ct = default);
 
     Task<IReadOnlyList<Pedido>> TodosAsync(CancellationToken ct = default);
+
+    /// El pedido queda en la unidad de trabajo: sus cambios se confirman al guardar un documento.
     Task<Pedido?> BuscarAsync(string numero, CancellationToken ct = default);
+}
+
+public interface IRepositorioEntregas
+{
+    /// Confirma la entrega junto con su número y el estado del pedido.
+    Task GuardarAsync(Entrega entrega, CancellationToken ct = default);
 }
 
 /// Numeración que ya usa el legado.

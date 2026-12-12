@@ -23,6 +23,7 @@ public sealed partial record FormatoNumero(string Antes, int Ancho, string Despu
         TipoDocumento.Factura => "001-001-{000000001}",
         TipoDocumento.Pedido => "PED-{00001}",
         TipoDocumento.Cotizacion => "COT-{00001}",
+        TipoDocumento.NotaEntrega => "NE-{000001}",
         _ => "{00001}",
     };
 

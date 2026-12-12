@@ -17,6 +17,7 @@ public sealed class NuevoContext(DbContextOptions<NuevoContext> opciones) : DbCo
 {
     public DbSet<Numeracion> Numeraciones => Set<Numeracion>();
     public DbSet<Pedido> Pedidos => Set<Pedido>();
+    public DbSet<Entrega> Entregas => Set<Entrega>();
 
     protected override void OnModelCreating(ModelBuilder modelo)
     {
@@ -28,6 +29,39 @@ public sealed class NuevoContext(DbContextOptions<NuevoContext> opciones) : DbCo
             e.Property(x => x.Ultimo).HasColumnName("ultimo").IsConcurrencyToken();
         });
         modelo.Entity<Pedido>(ConfigurarPedido);
+        modelo.Entity<Entrega>(ConfigurarEntrega);
+    }
+
+    static void ConfigurarEntrega(EntityTypeBuilder<Entrega> e)
+    {
+        e.ToTable("entregas").HasKey(x => x.Id);
+        e.Property(x => x.Id).HasColumnName("id");
+        e.Property(x => x.Numero).HasColumnName("numero").HasMaxLength(30);
+        e.HasIndex(x => x.Numero).IsUnique();
+        // Solo hay entrega completa: un pedido no puede tener dos.
+        e.Property(x => x.PedidoId).HasColumnName("pedido_id");
+        e.HasOne<Pedido>().WithMany().HasForeignKey(x => x.PedidoId).OnDelete(DeleteBehavior.Restrict);
+        e.HasIndex(x => x.PedidoId).IsUnique();
+        e.Property(x => x.Pedido).HasColumnName("pedido").HasMaxLength(30);
+        e.Property(x => x.Fecha).HasColumnName("fecha");
+        e.Property(x => x.Subtotal).HasColumnName("subtotal").HasPrecision(18, 2);
+        e.Property(x => x.Iva).HasColumnName("iva").HasPrecision(18, 2);
+        e.Property(x => x.Total).HasColumnName("total").HasPrecision(18, 2);
+
+        e.OwnsMany(x => x.Lineas, l =>
+        {
+            l.ToTable("entrega_lineas");
+            l.WithOwner().HasForeignKey("EntregaId");
+            l.Property<int>("EntregaId").HasColumnName("entrega_id");
+            l.HasKey("EntregaId", nameof(LineaEntrega.Orden));
+            l.Property(x => x.Orden).HasColumnName("orden").ValueGeneratedNever();
+            l.Property(x => x.Producto).HasColumnName("producto").HasMaxLength(20);
+            l.Property(x => x.Descripcion).HasColumnName("descripcion").HasMaxLength(200);
+            l.Property(x => x.Cantidad).HasColumnName("cantidad").HasPrecision(18, 4);
+            l.Property(x => x.Precio).HasColumnName("precio").HasPrecision(18, 4);
+            l.Property(x => x.Descuento).HasColumnName("descuento").HasPrecision(9, 6);
+            l.Property(x => x.Importe).HasColumnName("importe").HasPrecision(18, 2);
+        });
     }
 
     static void ConfigurarPedido(EntityTypeBuilder<Pedido> e)

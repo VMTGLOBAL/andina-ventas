@@ -50,7 +50,8 @@ public class PruebasPedidos
     [Fact]
     public async Task CA03_UltimaCOT00002_LaCotizacionRecibeCOT00003()
     {
-        var doble = new Doble { UltimoNumero = 2 };
+        var doble = new Doble();
+        doble.Contadores[TipoDocumento.Cotizacion] = 2;
         doble.ReferenciasDelLegado.Add("COT-00002");
 
         var numero = await new ServicioNumeracion(doble, doble).SiguienteAsync(TipoDocumento.Cotizacion);
