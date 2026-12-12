@@ -3,6 +3,9 @@ namespace Andina.Ventas.Web.Servicios;
 /// Única puerta del front al API (docs/contrato-api.md).
 public interface IApiVentas
 {
+    /// Valida usuario y clave; el API no guarda sesión.
+    Task<RespuestaApi<SesionUsuario>> EntrarAsync(string usuario, string clave, CancellationToken ct = default);
+
     Task<IReadOnlyList<Cliente>> ClientesAsync(CancellationToken ct = default);
     Task<IReadOnlyList<Producto>> ProductosAsync(CancellationToken ct = default);
 

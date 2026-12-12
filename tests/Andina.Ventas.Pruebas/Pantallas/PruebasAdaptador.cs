@@ -65,6 +65,20 @@ public class PruebasAdaptador
         Assert.Equal("No se pudo contactar el API", creado.Error);
     }
 
+    [Fact]
+    public async Task CA11_ElAdaptadorEntraPorPostApiSesion()
+    {
+        var (api, peticiones) = Crear(_ => (HttpStatusCode.OK,
+            """{"usuario":"ana","nombre":"Ana Torres","rol":"Ventas","menu":["inicio"],"acciones":["facturar"]}"""));
+
+        var sesion = (await api.EntrarAsync("ana", "secreta")).Valor!;
+
+        Assert.Equal("Ana Torres", sesion.Nombre);
+        Assert.Equal(["inicio"], sesion.Menu);
+        Assert.Equal(["facturar"], sesion.Acciones);
+        Assert.Equal(["""POST /api/sesion {"usuario":"ana","clave":"secreta"}"""], peticiones);
+    }
+
     sealed class Servidor(Func<string, (HttpStatusCode Estado, string Json)> responder) : HttpMessageHandler
     {
         public List<string> Peticiones { get; } = [];

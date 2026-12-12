@@ -24,13 +24,14 @@ else
         <div class="acciones">
             <Boton Texto="Imprimir" Variante="VarianteBoton.Secundario"
                    Href="@($"/pedidos/{Uri.EscapeDataString(pedido.Numero)}/imprimir")" data-prueba="imprimir" />
-            @if (pedido.Estado == "Pendiente")
+            @* CA-14 *@
+            @if (pedido.Estado == "Pendiente" && puedeEntregar)
             {
                 <Boton Texto="Entregar" Variante="VarianteBoton.Secundario" AlPulsar="EntregarAsync"
                        Deshabilitado="enCurso" data-prueba="entregar" />
             }
             @* CA-P09 *@
-            @if (pedido.Estado is "Pendiente" or "Entregado")
+            @if (pedido.Estado is "Pendiente" or "Entregado" && puedeFacturar)
             {
                 <Boton Texto="Facturar" AlPulsar="FacturarAsync" Deshabilitado="enCurso" data-prueba="facturar" />
             }
@@ -59,16 +60,23 @@ else
 
 @code {
     [Parameter] public string Numero { get; set; } = "";
+    [CascadingParameter] public Task<AuthenticationState>? Estado { get; set; }
 
     PedidoDetalle? pedido;
     bool cargado;
     bool enCurso;
+    bool puedeEntregar;
+    bool puedeFacturar;
     string? error;
 
     // CA-P13: se carga solo con el circuito listo, así ningún botón se pinta sin poder responder.
     protected override async Task OnParametersSetAsync()
     {
         if (!RendererInfo.IsInteractive) return;
+
+        var usuario = Estado is null ? null : (await Estado).User;
+        puedeEntregar = usuario?.Puede("entregar") == true;
+        puedeFacturar = usuario?.Puede("facturar") == true;
 
         error = null;
         enCurso = false;

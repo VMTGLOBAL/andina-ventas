@@ -35,6 +35,16 @@ public sealed class ApiVentasDoble : IApiVentas
     public List<string> Llamadas { get; } = [];
     public List<PeticionPedido> Creados { get; } = [];
     public List<PeticionPedido> Calculados { get; } = [];
+    public List<(string Usuario, string Clave)> Entradas { get; } = [];
+
+    public Func<string, string, RespuestaApi<SesionUsuario>> AlEntrar { get; set; } = (usuario, _) => new(new(usuario, "Ana Torres",
+        "Ventas (taller)", ["inicio", "clientes", "productos", "pedidos", "facturas"], ["entregar", "facturar"]), null);
+
+    public Task<RespuestaApi<SesionUsuario>> EntrarAsync(string usuario, string clave, CancellationToken ct = default)
+    {
+        Entradas.Add((usuario, clave));
+        return Responder("sesion", AlEntrar(usuario, clave));
+    }
 
     public Task<IReadOnlyList<Cliente>> ClientesAsync(CancellationToken ct = default) =>
         Responder<IReadOnlyList<Cliente>>("clientes", [.. Clientes]);

@@ -37,3 +37,6 @@ public sealed record EntregaCreada(string Numero, string Pedido, string EstadoPe
 
 /// Resultado de una operación del API: el valor, o el mensaje de error. Conflicto es un 409.
 public sealed record RespuestaApi<T>(T? Valor, string? Error, bool Conflicto = false) where T : class;
+
+/// Respuesta de POST /api/sesion: quién entró, qué opciones ve y qué botones usa.
+public sealed record SesionUsuario(string Usuario, string Nombre, string Rol, IReadOnlyList<string> Menu, IReadOnlyList<string> Acciones);

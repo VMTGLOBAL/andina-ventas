@@ -6,6 +6,9 @@ namespace Andina.Ventas.Web.Servicios;
 
 public sealed class ApiVentas(HttpClient http) : IApiVentas
 {
+    public Task<RespuestaApi<SesionUsuario>> EntrarAsync(string usuario, string clave, CancellationToken ct = default) =>
+        EnviarAsync<SesionUsuario>("api/sesion", new { usuario, clave }, ct);
+
     public Task<IReadOnlyList<Cliente>> ClientesAsync(CancellationToken ct = default) =>
         ListaAsync<Cliente>("api/clientes", ct);
 

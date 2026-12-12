@@ -8,6 +8,17 @@
     color: var(--superficie);
 }
 
+.sesion {
+    display: flex;
+    align-items: center;
+    gap: var(--esp-3);
+    margin-left: auto;
+}
+
+.sesion form {
+    margin: 0;
+}
+
 .empresa {
     font-size: var(--t-lg);
 }
