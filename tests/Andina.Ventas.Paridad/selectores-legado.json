@@ -1,0 +1,20 @@
+{
+  "_ayuda": "Selectores de las pantallas del legado (FrontAccounting 2.4.20). Si el legado cambia, el subagente verificador-paridad los revisa con el MCP de Playwright y corrige solo este archivo.",
+  "login": {
+    "ruta": "index.php",
+    "usuario": "input[name='user_name_entry_field']",
+    "clave": "input[name='password']",
+    "empresa": "select[name='company_login_name']",
+    "entrar": "[name='SubmitUser']",
+    "listo": "a[href*='logout.php']"
+  },
+  "facturaDirecta": {
+    "ruta": "sales/sales_order_entry.php?NewInvoice=0",
+    "cliente": "select#customer_id",
+    "producto": "select#stock_id",
+    "cantidad": "input[name='qty']",
+    "agregar": "#AddItem",
+    "facturar": "#ProcessOrder",
+    "confirmacion": "AddedDI=(\\d+)"
+  }
+}

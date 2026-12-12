@@ -1,0 +1,33 @@
+{
+  "_ayuda": "Un escenario por caso dorado (docs/casos-dorados.md). cliente = debtor_no, producto = stock_id del legado. 'aceptadas' lleva el valor correcto que debe dar el sistema nuevo cuando la spec decidió corregir un error del legado. Se completan en el bloque 6.",
+  "escenarios": [
+    {
+      "id": "DOR-01",
+      "descripcion": "Lista Minorista, precios con IVA incluido",
+      "cliente": "8",
+      "lineas": [ { "producto": "LIB-CONT", "cantidad": 2 }, { "producto": "PAP-A4", "cantidad": 3 }, { "producto": "MOU-INAL", "cantidad": 1 } ],
+      "aceptadas": {}
+    },
+    {
+      "id": "DOR-02",
+      "descripcion": "Lista Mayorista con 5 % de descuento: el doble IVA se replica",
+      "cliente": "2",
+      "lineas": [ { "producto": "TON-85A", "cantidad": 20 }, { "producto": "PAP-A4", "cantidad": 60 }, { "producto": "TEC-USB", "cantidad": 15 } ],
+      "aceptadas": {}
+    },
+    {
+      "id": "DOR-03",
+      "descripcion": "Cliente exento: se replica el precio con IVA incluido",
+      "cliente": "4",
+      "lineas": [ { "producto": "MON-24", "cantidad": 1 }, { "producto": "SRV-INST", "cantidad": 2 } ],
+      "aceptadas": {}
+    },
+    {
+      "id": "DOR-04",
+      "descripcion": "Varias líneas donde el redondeo por línea descuadra 1 centavo",
+      "cliente": "1",
+      "lineas": [ { "producto": "LAP-14", "cantidad": 2 }, { "producto": "MON-24", "cantidad": 2 }, { "producto": "CAB-HDMI", "cantidad": 4 } ],
+      "aceptadas": {}
+    }
+  ]
+}
