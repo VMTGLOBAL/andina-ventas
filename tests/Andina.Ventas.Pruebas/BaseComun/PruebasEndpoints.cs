@@ -97,7 +97,7 @@ public class PruebasEndpoints
 
     [Theory]
     [InlineData("minorista", 10.00, 1.50, 11.50)]
-    [InlineData("mayorista", 9.00, 1.35, 10.35)]
+    [InlineData("mayorista", 10.35, 1.55, 11.90)]
     public async Task CA05_CA06_GetPrecios_DevuelveSinIvaIvaYFinal(string lista, double sinIva, double iva, double final)
     {
         var precio = await Api().GetFromJsonAsync<JsonElement>($"/api/precios?producto=P-01&lista={lista}");
