@@ -1,0 +1,41 @@
+namespace Andina.Ventas.Dominio;
+
+public interface IRepositorioClientes
+{
+    Task<IReadOnlyList<Cliente>> TodosAsync(CancellationToken ct = default);
+    Task<Cliente?> BuscarAsync(string codigo, CancellationToken ct = default);
+}
+
+public interface IRepositorioProductos
+{
+    Task<IReadOnlyList<Producto>> TodosAsync(CancellationToken ct = default);
+    Task<Producto?> BuscarAsync(string codigo, CancellationToken ct = default);
+}
+
+public interface IRepositorioListas
+{
+    Task<ListaPrecios?> BuscarPorNombreAsync(string nombre, CancellationToken ct = default);
+}
+
+/// Numeración que ya usa el legado.
+public interface IReferenciasLegado
+{
+    Task<string?> PatronAsync(TipoDocumento tipo, CancellationToken ct = default);
+    Task<IReadOnlyList<string>> ReferenciasAsync(TipoDocumento tipo, CancellationToken ct = default);
+}
+
+/// Último número dado por el sistema nuevo.
+public interface IContadorDocumentos
+{
+    Task<int> UltimoAsync(TipoDocumento tipo, CancellationToken ct = default);
+
+    /// No confirma por sí solo: se guarda junto con el documento.
+    Task AnotarAsync(TipoDocumento tipo, int numero, CancellationToken ct = default);
+}
+
+public sealed record EstadoBases(bool Legado, bool Nuevo);
+
+public interface IComprobadorBases
+{
+    Task<EstadoBases> ComprobarAsync(CancellationToken ct = default);
+}

@@ -1,6 +1,6 @@
 # Spec · Pantallas
 
-Estado: Borrador (se aprueba en clase, bloque 7, después de elegir el diseño)
+Estado: Aprobada
 Fuente: menú de ventas del legado (`app/sales/`), `docs/contrato-api.md` y el design system de `src/Andina.Ventas.Web/CLAUDE.md`
 
 ## Qué hace hoy el legado
@@ -57,12 +57,12 @@ Los mismos escenarios de `tests/Andina.Ventas.Paridad/escenarios.json`, ahora he
 ## Decisiones
 | Comportamiento del legado | Evidencia | Decisión | Por qué |
 |---|---|---|---|
-| Menú de unas 40 opciones | `app/sales/` y el menú del legado | Propuesta: solo Inicio, Clientes, Productos, Pedidos y Facturas | Es lo que se migra hoy; el resto sigue en el legado |
-| «Direct Invoice» crea pedido, entrega y factura en una pantalla | `sales_order_entry.php?NewInvoice=0` | Propuesta: crear el pedido y facturarlo desde su detalle | Sigue el contrato del API y cada paso queda visible |
-| El cliente bloqueado se puede elegir y falla al guardar | Recorrido del bloque 3 | Propuesta: mostrarlo deshabilitado con su insignia (CA-P06) | El vendedor no pierde el pedido que ya escribió |
+| Menú de unas 40 opciones | `app/sales/` y el menú del legado | Solo Inicio, Clientes, Productos, Pedidos y Facturas | Es lo que se migra hoy; el resto sigue en el legado |
+| «Direct Invoice» crea pedido, entrega y factura en una pantalla | `sales_order_entry.php?NewInvoice=0` | Crear el pedido y facturarlo desde su detalle | Sigue el contrato del API y cada paso queda visible |
+| El cliente bloqueado se puede elegir y falla al guardar | Recorrido del bloque 3 | Mostrarlo deshabilitado con su insignia (CA-P06) | El vendedor no pierde el pedido que ya escribió |
 | Textos guardados con entidades HTML | Inventario del explorador | Se muestran decodificados; Blazor codifica al renderizar | El API ya los devuelve limpios (CA-10 de la base común) |
 | Montos con el formato de la configuración | Pantallas del legado | `es-EC` con 2 decimales y `$` | Un solo formato en todo el sistema nuevo |
-| Impresión con PDF armado en el servidor con TCPDF | `reporting/rep107.php`, `rep109.php` y `reporting/includes/pdf_report.inc` | Propuesta: una página Blazor con CSS de impresión; el PDF lo hace el navegador («Guardar como PDF») | No se porta TCPDF ni se agrega una librería de PDF; el contenido se prueba con Playwright igual que las pantallas |
+| Impresión con PDF armado en el servidor con TCPDF | `reporting/rep107.php`, `rep109.php` y `reporting/includes/pdf_report.inc` | Una página Blazor con CSS de impresión; el PDF lo hace el navegador («Guardar como PDF») | No se porta TCPDF ni se agrega una librería de PDF; el contenido se prueba con Playwright igual que las pantallas |
 
 ## Diseño elegido
 Lienzo de `/design`: https://claude.ai/artifact/4Xgye8RB6htALsX8QARy5e. Para «Nuevo pedido» se eligió la **opción B** (artboard `PedidoNuevoB`); la opción A queda descartada.

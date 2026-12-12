@@ -1,0 +1,10 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/Andina.Ventas.Api/Andina.Ventas.Api.csproj" />
+    <Project Path="src/Andina.Ventas.Dominio/Andina.Ventas.Dominio.csproj" />
+    <Project Path="src/Andina.Ventas.Web/Andina.Ventas.Web.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/Andina.Ventas.Pruebas/Andina.Ventas.Pruebas.csproj" />
+  </Folder>
+</Solution>
