@@ -1,0 +1,21 @@
+{
+  "mcpServers": {
+    "legado": {
+      "type": "stdio",
+      "command": "cmd",
+      "args": [
+        "/c",
+        "npx",
+        "-y",
+        "@bytebase/dbhub@2.2.0",
+        "--transport",
+        "stdio",
+        "--config",
+        "db/legado-mcp.toml"
+      ],
+      "env": {
+        "LEGADO_DSN": "${LEGADO_DSN:-mysql://claude_lectura:lectura-local-2026@127.0.0.1:3307/fa_legado?sslmode=require}"
+      }
+    }
+  }
+}

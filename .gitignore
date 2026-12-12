@@ -1,0 +1,12 @@
+# Claude Code: worktrees y configuración personal de cada máquina
+.claude/worktrees/
+.claude/settings.local.json
+
+# .NET
+bin/
+obj/
+*.db
+
+# Salidas del ensayo (scripts/ensayo-completo.ps1)
+ensayo-logs/
+paridad-resultados/

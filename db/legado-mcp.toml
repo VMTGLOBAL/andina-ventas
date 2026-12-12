@@ -1,0 +1,21 @@
+# Servidor MCP "legado" (DBHub). Lo arranca Claude Code desde .mcp.json.
+# Conecta con el usuario claude_lectura, que solo tiene SELECT sobre la base del legado (db/base-compartida.sql):
+# fa_legado, con XAMPP y con Docker.
+# La cadena viene de LEGADO_DSN: si la variable existe en Windows, manda; si no, la pone .mcp.json.
+
+[[sources]]
+id = "fa_legado"
+description = "Base del legado FrontAccounting (Comercial Andina). Solo lectura."
+dsn = "${LEGADO_DSN}"
+
+# Ejecutar SQL: solo SELECT, SHOW, DESCRIBE y EXPLAIN, y como mucho 200 filas por consulta.
+[[tools]]
+name = "execute_sql"
+source = "fa_legado"
+readonly = true
+max_rows = 200
+
+# Buscar tablas, columnas e índices por nombre sin escribir SQL.
+[[tools]]
+name = "search_objects"
+source = "fa_legado"

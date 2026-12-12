@@ -1,0 +1,36 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(dotnet build:*)",
+      "Bash(dotnet test:*)",
+      "Bash(git status:*)",
+      "Bash(git diff:*)",
+      "Bash(git log:*)",
+      "PowerShell(dotnet build:*)",
+      "PowerShell(dotnet test:*)",
+      "PowerShell(git status:*)",
+      "PowerShell(git diff:*)",
+      "PowerShell(git log:*)",
+      "mcp__legado__execute_sql",
+      "mcp__legado__search_objects",
+      "mcp__playwright"
+    ],
+    "ask": [
+      "Bash(git push:*)",
+      "PowerShell(git push:*)",
+      "Bash(git merge:*)",
+      "PowerShell(git merge:*)"
+    ],
+    "deny": [
+      "Edit(//**/fa-legado-ventas/**)",
+      "Write(//**/fa-legado-ventas/**)",
+      "Read(//**/fa-legado-ventas/app/reporting/includes/**)",
+      "Read(//**/fa-legado-ventas/app/reporting/fonts/**)",
+      "Read(//**/fa-legado-ventas/app/lang/**)",
+      "Read(//**/fa-legado-ventas/db/comercial-andina.sql)"
+    ]
+  },
+  "worktree": {
+    "baseRef": "head"
+  }
+}
