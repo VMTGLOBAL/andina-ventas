@@ -104,6 +104,34 @@ public class PruebasDominio
     }
 
     [Fact]
+    public void CA14_Dor01_ConIvaIncluido_ElIvaSaleDeLaSumaDeNetos()
+    {
+        var totales = CalculadoraIva.Calcular(Cliente(Minorista),
+        [
+            new LineaCalculo(2, 18.00m, 0m),    // LIB-CONT
+            new LineaCalculo(3, 5.46m, 0.15m),  // PAP-A4: neto 14,24
+            new LineaCalculo(1, 14.94m, 0.15m), // MOU-INAL: neto 12,99
+        ]);
+
+        // Netos 27,23 x 15 % = 4,08; por línea daría 4,09.
+        Assert.Equal(new Totales(63.24m, 4.08m, 67.32m), totales);
+    }
+
+    [Fact]
+    public void CA15_Dor04_SinIvaIncluido_ElIvaSeRedondeaSobreLaSuma()
+    {
+        var totales = CalculadoraIva.Calcular(Cliente(Mayorista),
+        [
+            new LineaCalculo(2, 879.75m, 0.15m), // LAP-14
+            new LineaCalculo(2, 196.55m, 0.15m), // MON-24
+            new LineaCalculo(4, 7.04m, 0.15m),   // CAB-HDMI
+        ]);
+
+        // Por línea daría 263,93 + 58,97 + 4,22 = 327,12.
+        Assert.Equal(new Totales(2180.76m, 327.11m, 2507.87m), totales);
+    }
+
+    [Fact]
     public void CA08_ClienteBloqueado_DevuelveFalla()
     {
         var resultado = Cliente(Minorista, bloqueado: true).ParaDocumento();
