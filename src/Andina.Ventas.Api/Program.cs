@@ -12,4 +12,5 @@ app.UsarErroresDelContrato();
 app.MapearBaseComun();
 app.MapearPedidos();
 app.MapearEntregas();
+app.MapearFacturas();
 app.Run();

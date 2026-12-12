@@ -15,6 +15,10 @@ public static class CalculadoraIva
     public static decimal Neto(decimal importeConIva, decimal tarifa) =>
         Dinero.Redondear(importeConIva / (1 + tarifa));
 
+    // El precio de una línea sin el IVA que pueda llevar dentro.
+    public static decimal PrecioSinIva(decimal precio, decimal tarifa, bool incluyeIva) =>
+        incluyeIva ? Neto(precio, tarifa) : Dinero.Redondear(precio);
+
     // Total de una línea: cantidad x precio x (1 - descuento), a 2 decimales.
     public static decimal TotalLinea(LineaCalculo linea) =>
         Dinero.Redondear(linea.Cantidad * linea.Precio * (1 - linea.Descuento));

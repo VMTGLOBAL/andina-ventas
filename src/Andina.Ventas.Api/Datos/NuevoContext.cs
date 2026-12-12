@@ -18,6 +18,7 @@ public sealed class NuevoContext(DbContextOptions<NuevoContext> opciones) : DbCo
     public DbSet<Numeracion> Numeraciones => Set<Numeracion>();
     public DbSet<Pedido> Pedidos => Set<Pedido>();
     public DbSet<Entrega> Entregas => Set<Entrega>();
+    public DbSet<Factura> Facturas => Set<Factura>();
 
     protected override void OnModelCreating(ModelBuilder modelo)
     {
@@ -30,6 +31,43 @@ public sealed class NuevoContext(DbContextOptions<NuevoContext> opciones) : DbCo
         });
         modelo.Entity<Pedido>(ConfigurarPedido);
         modelo.Entity<Entrega>(ConfigurarEntrega);
+        modelo.Entity<Factura>(ConfigurarFactura);
+    }
+
+    static void ConfigurarFactura(EntityTypeBuilder<Factura> e)
+    {
+        e.ToTable("facturas").HasKey(x => x.Id);
+        e.Property(x => x.Id).HasColumnName("id");
+        e.Property(x => x.Numero).HasColumnName("numero").HasMaxLength(30);
+        e.HasIndex(x => x.Numero).IsUnique();
+        // Solo hay factura completa: un pedido no puede tener dos.
+        e.Property(x => x.PedidoId).HasColumnName("pedido_id");
+        e.HasOne<Pedido>().WithMany().HasForeignKey(x => x.PedidoId).OnDelete(DeleteBehavior.Restrict);
+        e.HasIndex(x => x.PedidoId).IsUnique();
+        e.Property(x => x.Pedido).HasColumnName("pedido").HasMaxLength(30);
+        e.Property(x => x.Cliente).HasColumnName("cliente").HasMaxLength(11);
+        e.Property(x => x.NombreCliente).HasColumnName("nombre_cliente").HasMaxLength(100);
+        e.Property(x => x.Fecha).HasColumnName("fecha");
+        e.Property(x => x.PreciosConIva).HasColumnName("precios_con_iva");
+        e.Property(x => x.Subtotal).HasColumnName("subtotal").HasPrecision(18, 2);
+        e.Property(x => x.Iva).HasColumnName("iva").HasPrecision(18, 2);
+        e.Property(x => x.Total).HasColumnName("total").HasPrecision(18, 2);
+
+        e.OwnsMany(x => x.Lineas, l =>
+        {
+            l.ToTable("factura_lineas");
+            l.WithOwner().HasForeignKey("FacturaId");
+            l.Property<int>("FacturaId").HasColumnName("factura_id");
+            l.HasKey("FacturaId", nameof(LineaFactura.Orden));
+            l.Property(x => x.Orden).HasColumnName("orden").ValueGeneratedNever();
+            l.Property(x => x.Producto).HasColumnName("producto").HasMaxLength(20);
+            l.Property(x => x.Descripcion).HasColumnName("descripcion").HasMaxLength(200);
+            l.Property(x => x.Cantidad).HasColumnName("cantidad").HasPrecision(18, 4);
+            l.Property(x => x.Precio).HasColumnName("precio").HasPrecision(18, 4);
+            l.Property(x => x.Descuento).HasColumnName("descuento").HasPrecision(9, 6);
+            l.Property(x => x.TarifaIva).HasColumnName("tarifa_iva").HasPrecision(9, 6);
+            l.Property(x => x.Importe).HasColumnName("importe").HasPrecision(18, 2);
+        });
     }
 
     static void ConfigurarEntrega(EntityTypeBuilder<Entrega> e)

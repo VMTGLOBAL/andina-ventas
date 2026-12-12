@@ -22,6 +22,7 @@ public static class ApiEnMemoria
                 s.AddSingleton<IContadorDocumentos>(doble);
                 s.AddSingleton<IRepositorioPedidos>(doble);
                 s.AddSingleton<IRepositorioEntregas>(doble);
+                s.AddSingleton<IRepositorioFacturas>(doble);
                 s.AddSingleton<TimeProvider>(new RelojFijo());
             });
         }).CreateClient();

@@ -49,7 +49,7 @@ public static class EndpointsPedidos
     }
 
     // La base devuelve 3.0000: en JSON la cantidad sale sin los ceros sobrantes.
-    static decimal Cantidad(decimal valor) => valor / 1.0000000000000000000000000000m;
+    internal static decimal Cantidad(decimal valor) => valor / 1.0000000000000000000000000000m;
 
     public static void MapearPedidos(this IEndpointRouteBuilder app)
     {

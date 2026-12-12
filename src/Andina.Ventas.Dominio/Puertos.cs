@@ -35,6 +35,15 @@ public interface IRepositorioEntregas
     Task GuardarAsync(Entrega entrega, CancellationToken ct = default);
 }
 
+public interface IRepositorioFacturas
+{
+    /// Confirma la factura, su entrega si es nueva, los números y el estado del pedido: todo o nada.
+    Task GuardarAsync(Factura factura, Entrega? entregaNueva, CancellationToken ct = default);
+
+    Task<IReadOnlyList<Factura>> TodasAsync(CancellationToken ct = default);
+    Task<Factura?> BuscarAsync(string numero, CancellationToken ct = default);
+}
+
 /// Numeración que ya usa el legado.
 public interface IReferenciasLegado
 {

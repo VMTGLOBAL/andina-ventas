@@ -54,13 +54,14 @@ public sealed class RelojFijo : TimeProvider
 }
 
 public sealed class Doble : IRepositorioClientes, IRepositorioProductos, IReferenciasLegado, IContadorDocumentos,
-    IRepositorioPedidos, IRepositorioEntregas
+    IRepositorioPedidos, IRepositorioEntregas, IRepositorioFacturas
 {
     public List<string> ReferenciasDelLegado { get; } = [];
     public string? Patron { get; set; }
     public Dictionary<TipoDocumento, int> Contadores { get; } = [];
     public List<Pedido> Guardados { get; } = [];
     public List<Entrega> Entregas { get; } = [];
+    public List<Factura> Facturas { get; } = [];
 
     /// El contador de pedidos.
     public int UltimoNumero
@@ -74,6 +75,9 @@ public sealed class Doble : IRepositorioClientes, IRepositorioProductos, IRefere
 
     public ServicioEntregas ServicioEntregas() =>
         new(this, this, new ServicioNumeracion(this, this), new RelojFijo());
+
+    public ServicioFacturas ServicioFacturas() =>
+        new(this, this, ServicioEntregas(), new ServicioNumeracion(this, this), new RelojFijo());
 
     Task<IReadOnlyList<Cliente>> IRepositorioClientes.TodosAsync(CancellationToken ct) =>
         Task.FromResult<IReadOnlyList<Cliente>>(Datos.Clientes);
@@ -107,6 +111,20 @@ public sealed class Doble : IRepositorioClientes, IRepositorioProductos, IRefere
         Entregas.Add(entrega);
         return Task.CompletedTask;
     }
+
+    public Task GuardarAsync(Factura factura, Entrega? entregaNueva, CancellationToken ct = default)
+    {
+        if (entregaNueva is not null) Entregas.Add(entregaNueva);
+        factura.Id = Facturas.Count + 1;
+        Facturas.Add(factura);
+        return Task.CompletedTask;
+    }
+
+    public Task<IReadOnlyList<Factura>> TodasAsync(CancellationToken ct = default) =>
+        Task.FromResult<IReadOnlyList<Factura>>(Facturas);
+
+    Task<Factura?> IRepositorioFacturas.BuscarAsync(string numero, CancellationToken ct) =>
+        Task.FromResult(Facturas.FirstOrDefault(f => f.Numero == numero));
 
     public Task GuardarAsync(Pedido pedido, CancellationToken ct = default)
     {

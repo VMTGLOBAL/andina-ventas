@@ -76,7 +76,45 @@ public sealed class Pedido
 
     // CA-34: el precio de la línea sin el IVA que pueda llevar dentro.
     public decimal PrecioSinIva(LineaPedido linea) =>
-        PreciosConIva ? CalculadoraIva.Neto(linea.Precio, linea.TarifaIva) : Dinero.Redondear(linea.Precio);
+        CalculadoraIva.PrecioSinIva(linea.Precio, linea.TarifaIva, PreciosConIva);
+
+    /// Factura el pedido ya entregado; la factura sale todavía sin número.
+    public Resultado<Factura> Facturar(DateOnly fecha)
+    {
+        // CA-07 de facturas
+        if (Estado == EstadoPedido.Facturado) return Resultado<Factura>.Falla("El pedido ya está facturado");
+        if (Estado != EstadoPedido.Entregado) return Resultado<Factura>.Falla("El pedido no tiene entrega");
+
+        Estado = EstadoPedido.Facturado;
+        Version++;
+        // CA-05 y CA-09 de facturas: montos y líneas del pedido.
+        return Resultado<Factura>.Ok(new Factura
+        {
+            PedidoId = Id,
+            Pedido = Numero,
+            Cliente = Cliente,
+            NombreCliente = NombreCliente,
+            Fecha = fecha,
+            PreciosConIva = PreciosConIva,
+            Subtotal = Subtotal,
+            Iva = Iva,
+            Total = Total,
+            Lineas =
+            [
+                .. Lineas.OrderBy(l => l.Orden).Select(l => new LineaFactura
+                {
+                    Orden = l.Orden,
+                    Producto = l.Producto,
+                    Descripcion = l.Descripcion,
+                    Cantidad = l.Cantidad,
+                    Precio = l.Precio,
+                    Descuento = l.Descuento,
+                    TarifaIva = l.TarifaIva,
+                    Importe = l.Importe,
+                }),
+            ],
+        });
+    }
 
     /// Arma un pedido Pendiente, todavía sin número.
     public static Resultado<Pedido> Crear(Cliente? cliente, string? sucursal, DateOnly? fecha, DateOnly? fechaEntrega,
