@@ -1,0 +1,93 @@
+using Andina.Ventas.Dominio;
+
+namespace Andina.Ventas.Pruebas.Pedidos;
+
+/// Los maestros de los casos dorados y dobles de los puertos: no se conectan a ninguna base.
+public static class Datos
+{
+    public static readonly ListaPrecios Minorista = new(1, "Minorista", IncluyeIva: true, Factor: 1m);
+    public static readonly ListaPrecios Mayorista = new(2, "Mayorista", IncluyeIva: false, Factor: 0.9m);
+
+    public static readonly DateOnly Hoy = new(2026, 12, 12);
+
+    static Cliente Cliente(string codigo, ListaPrecios lista, decimal descuento = 0m, bool exento = false,
+        bool bloqueado = false, string? sucursal = "1") =>
+        new(codigo, $"Cliente {codigo}", lista, descuento, exento, bloqueado, sucursal);
+
+    public static readonly Cliente[] Clientes =
+    [
+        Cliente("1", Mayorista),
+        Cliente("2", Mayorista, descuento: 0.05m),
+        Cliente("4", Minorista, exento: true),
+        Cliente("5", Minorista, bloqueado: true),
+        Cliente("8", Minorista),
+        Cliente("9", Minorista, sucursal: null),
+    ];
+
+    // Como en el legado: el precio se guarda en la lista Minorista y ya trae el IVA.
+    static Producto Producto(string codigo, decimal precio, decimal tarifa = 0.15m) =>
+        new(codigo, $"Producto {codigo}", tarifa, [new PrecioProducto(1, precio, IncluyeIva: true)]);
+
+    public static readonly Producto[] Productos =
+    [
+        Producto("CAB-HDMI", 7.82m),
+        Producto("LAP-14", 977.50m),
+        Producto("LIB-CONT", 18.00m, tarifa: 0m),
+        Producto("MON-24", 218.39m),
+        Producto("MOU-INAL", 14.94m),
+        Producto("PAP-A4", 5.46m),
+        Producto("SRV-INST", 28.75m),
+        Producto("TEC-USB", 16.68m),
+        Producto("TON-85A", 45.89m),
+    ];
+}
+
+/// Fecha fija para las pruebas.
+public sealed class RelojFijo : TimeProvider
+{
+    public override DateTimeOffset GetUtcNow() => new(2026, 12, 12, 10, 0, 0, TimeSpan.Zero);
+    public override TimeZoneInfo LocalTimeZone => TimeZoneInfo.Utc;
+}
+
+public sealed class Doble : IRepositorioClientes, IRepositorioProductos, IReferenciasLegado, IContadorDocumentos,
+    IRepositorioPedidos
+{
+    public List<string> ReferenciasDelLegado { get; } = [];
+    public int UltimoNumero { get; set; }
+    public List<Pedido> Guardados { get; } = [];
+
+    public ServicioPedidos Servicio() =>
+        new(this, this, new ServicioNumeracion(this, this), this, new RelojFijo());
+
+    Task<IReadOnlyList<Cliente>> IRepositorioClientes.TodosAsync(CancellationToken ct) =>
+        Task.FromResult<IReadOnlyList<Cliente>>(Datos.Clientes);
+
+    Task<Cliente?> IRepositorioClientes.BuscarAsync(string codigo, CancellationToken ct) =>
+        Task.FromResult(Datos.Clientes.FirstOrDefault(c => c.Codigo == codigo));
+
+    Task<IReadOnlyList<Producto>> IRepositorioProductos.TodosAsync(CancellationToken ct) =>
+        Task.FromResult<IReadOnlyList<Producto>>(Datos.Productos);
+
+    Task<Producto?> IRepositorioProductos.BuscarAsync(string codigo, CancellationToken ct) =>
+        Task.FromResult(Datos.Productos.FirstOrDefault(p => p.Codigo == codigo));
+
+    public Task<string?> PatronAsync(TipoDocumento tipo, CancellationToken ct = default) =>
+        Task.FromResult<string?>(null);
+
+    public Task<IReadOnlyList<string>> ReferenciasAsync(TipoDocumento tipo, CancellationToken ct = default) =>
+        Task.FromResult<IReadOnlyList<string>>(ReferenciasDelLegado);
+
+    public Task<int> UltimoAsync(TipoDocumento tipo, CancellationToken ct = default) => Task.FromResult(UltimoNumero);
+
+    public Task AnotarAsync(TipoDocumento tipo, int numero, CancellationToken ct = default)
+    {
+        UltimoNumero = numero;
+        return Task.CompletedTask;
+    }
+
+    public Task GuardarAsync(Pedido pedido, CancellationToken ct = default)
+    {
+        Guardados.Add(pedido);
+        return Task.CompletedTask;
+    }
+}

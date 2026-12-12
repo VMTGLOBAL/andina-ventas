@@ -24,17 +24,18 @@ public static class MapeoLegado
         var bloqueados = estados.Where(e => e.DissallowInvoices).Select(e => e.Id).ToHashSet();
         var gravados = tipos.Where(t => t.Rate > 0).Select(t => t.Id).ToHashSet();
         var gruposGravados = grupos.Where(g => gravados.Contains(g.TaxTypeId)).Select(g => g.TaxGroupId).ToHashSet();
-        // El grupo de impuesto del cliente es el de su primera sucursal.
-        var grupoDe = sucursales.GroupBy(s => s.DebtorNo)
-            .ToDictionary(g => g.Key, g => g.MinBy(s => s.BranchCode)!.TaxGroupId);
+        // La primera sucursal del cliente da su grupo de impuesto y es la que usan sus documentos.
+        var sucursalDe = sucursales.GroupBy(s => s.DebtorNo)
+            .ToDictionary(g => g.Key, g => g.MinBy(s => s.BranchCode)!);
 
         return [.. clientes.OrderBy(c => c.DebtorNo).Select(c => new Cliente(
             c.DebtorNo.ToString(),
             Texto(c.Name),
             porLista[c.SalesType],
             (decimal)c.Discount,
-            Exento: grupoDe.TryGetValue(c.DebtorNo, out var grupo) && !gruposGravados.Contains(grupo), // CA-04
-            Bloqueado: bloqueados.Contains(c.CreditStatus)))]; // CA-08
+            Exento: sucursalDe.GetValueOrDefault(c.DebtorNo) is { } s && !gruposGravados.Contains(s.TaxGroupId), // CA-04
+            Bloqueado: bloqueados.Contains(c.CreditStatus), // CA-08
+            Sucursal: sucursalDe.GetValueOrDefault(c.DebtorNo)?.BranchCode.ToString()))];
     }
 
     public static IReadOnlyList<Producto> Productos(
