@@ -10,6 +10,7 @@ var app = builder.Build();
 await app.MigrarNuevoAsync();
 app.UsarErroresDelContrato();
 app.MapearBaseComun();
+app.MapearAcceso();
 app.MapearPedidos();
 app.MapearEntregas();
 app.MapearFacturas();

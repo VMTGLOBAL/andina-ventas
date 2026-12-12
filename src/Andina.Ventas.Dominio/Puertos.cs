@@ -60,6 +60,13 @@ public interface IContadorDocumentos
     Task AnotarAsync(TipoDocumento tipo, int numero, CancellationToken ct = default);
 }
 
+/// Usuarios y roles del legado: solo lectura.
+public interface IRepositorioUsuarios
+{
+    Task<Usuario?> BuscarAsync(string usuario, CancellationToken ct = default);
+    Task<RolUsuario?> RolAsync(int id, CancellationToken ct = default);
+}
+
 public sealed record EstadoBases(bool Legado, bool Nuevo);
 
 public interface IComprobadorBases

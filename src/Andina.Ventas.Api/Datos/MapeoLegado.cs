@@ -9,6 +9,19 @@ public static class MapeoLegado
     // CA-10: el legado guarda los textos con entidades HTML.
     static string Texto(string guardado) => WebUtility.HtmlDecode(guardado);
 
+    public static Usuario Usuario(FilaUsuario fila) =>
+        new(fila.UserId, Texto(fila.RealName), fila.Password, fila.RoleId, fila.Inactive);
+
+    // El legado guarda secciones y áreas separadas por «;», a veces repetidas (A-14).
+    public static RolUsuario Rol(FilaRol fila) =>
+        new(Texto(fila.Role), Codigos(fila.Sections), Codigos(fila.Areas), fila.Inactive);
+
+    static HashSet<int> Codigos(string? lista) =>
+    [
+        .. (lista ?? "").Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+            .Select(c => int.TryParse(c, out var codigo) ? codigo : 0).Where(c => c > 0),
+    ];
+
     public static ListaPrecios Lista(FilaLista fila) =>
         new(fila.Id, Texto(fila.SalesType), fila.TaxIncluded, (decimal)fila.Factor);
 
