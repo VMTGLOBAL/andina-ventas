@@ -1,9 +1,49 @@
-﻿@inherits LayoutComponentBase
+@inherits LayoutComponentBase
+@inject NavigationManager Navegacion
 
-@Body
+<header class="barra">
+    <span class="empresa">Comercial Andina</span>
+    @if (Actual is { } actual)
+    {
+        <span>@actual.Texto</span>
+    }
+</header>
+<div class="cuerpo">
+    @* CA-P01 *@
+    <nav class="menu" aria-label="Menú principal">
+        @foreach (var opcion in Opciones)
+        {
+            <a href="/@opcion.Ruta" data-prueba="menu-@opcion.Clave"
+               aria-current="@(opcion == Actual ? "page" : null)">@opcion.Texto</a>
+        }
+    </nav>
+    <main class="contenido">@Body</main>
+</div>
 
 <div id="blazor-error-ui" data-nosnippet>
     Ocurrió un error inesperado.
     <a href="." class="reload">Recargar</a>
     <span class="dismiss">🗙</span>
 </div>
+
+@code {
+    sealed record Opcion(string Clave, string Texto, string Ruta);
+
+    static readonly Opcion[] Opciones =
+    [
+        new("inicio", "Inicio", ""),
+        new("clientes", "Clientes", "clientes"),
+        new("productos", "Productos", "productos"),
+        new("pedidos", "Pedidos", "pedidos"),
+        new("facturas", "Facturas", "facturas"),
+    ];
+
+    Opcion? Actual
+    {
+        get
+        {
+            var seccion = Navegacion.ToBaseRelativePath(Navegacion.Uri).Split('/', '?', '#')[0];
+            return Opciones.FirstOrDefault(o => o.Ruta.Equals(seccion, StringComparison.OrdinalIgnoreCase));
+        }
+    }
+}

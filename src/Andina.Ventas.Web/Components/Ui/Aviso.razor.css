@@ -1,0 +1,7 @@
+.aviso {
+    padding: var(--esp-3) var(--esp-4);
+    border: 1px solid var(--error);
+    border-radius: var(--radio);
+    background: var(--error-fondo);
+    color: var(--error);
+}

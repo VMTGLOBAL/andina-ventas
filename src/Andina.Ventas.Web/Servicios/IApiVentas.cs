@@ -1,0 +1,17 @@
+namespace Andina.Ventas.Web.Servicios;
+
+/// Única puerta del front al API (docs/contrato-api.md).
+public interface IApiVentas
+{
+    Task<IReadOnlyList<Cliente>> ClientesAsync(CancellationToken ct = default);
+    Task<IReadOnlyList<Producto>> ProductosAsync(CancellationToken ct = default);
+
+    /// Lista: "minorista" o "mayorista". Nulo si el API responde 404.
+    Task<Precio?> PrecioAsync(string producto, string lista, CancellationToken ct = default);
+
+    /// Del más nuevo al más viejo.
+    Task<IReadOnlyList<PedidoResumen>> PedidosAsync(CancellationToken ct = default);
+
+    /// De la más nueva a la más vieja.
+    Task<IReadOnlyList<FacturaResumen>> FacturasAsync(CancellationToken ct = default);
+}

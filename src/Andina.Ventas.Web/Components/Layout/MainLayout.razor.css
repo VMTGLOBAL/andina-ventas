@@ -1,20 +1,80 @@
+.barra {
+    display: flex;
+    align-items: center;
+    gap: var(--esp-5);
+    height: 56px;
+    padding: 0 var(--esp-5);
+    background: var(--marca-900);
+    color: var(--superficie);
+}
+
+.empresa {
+    font-size: var(--t-lg);
+}
+
+.cuerpo {
+    display: flex;
+    min-height: calc(100vh - 56px);
+}
+
+.menu {
+    display: flex;
+    flex-direction: column;
+    flex-shrink: 0;
+    gap: var(--esp-1);
+    width: 232px;
+    padding: var(--esp-4) var(--esp-3);
+    background: var(--marca-900);
+}
+
+.menu a {
+    padding: var(--esp-2) var(--esp-3);
+    border-radius: var(--radio);
+    color: var(--superficie);
+    text-decoration: none;
+}
+
+.menu a[aria-current="page"] {
+    background: var(--marca-100);
+    color: var(--texto);
+}
+
+.contenido {
+    flex: 1;
+    min-width: 0;
+    max-width: 1200px;
+    padding: var(--esp-6);
+}
+
+@media (max-width: 899px) {
+    .cuerpo {
+        flex-direction: column;
+    }
+
+    .menu {
+        flex-direction: row;
+        flex-wrap: wrap;
+        width: auto;
+    }
+}
+
 #blazor-error-ui {
-    color-scheme: light only;
-    background: lightyellow;
-    bottom: 0;
-    box-shadow: 0 -1px 2px rgba(0, 0, 0, 0.2);
-    box-sizing: border-box;
     display: none;
-    left: 0;
-    padding: 0.6rem 1.25rem 0.7rem 1.25rem;
     position: fixed;
+    bottom: 0;
+    left: 0;
     width: 100%;
+    box-sizing: border-box;
+    padding: var(--esp-3) var(--esp-5);
+    background: var(--aviso-fondo);
+    color: var(--aviso);
+    box-shadow: var(--sombra);
     z-index: 1000;
 }
 
-    #blazor-error-ui .dismiss {
-        cursor: pointer;
-        position: absolute;
-        right: 0.75rem;
-        top: 0.5rem;
-    }
+#blazor-error-ui .dismiss {
+    position: absolute;
+    right: var(--esp-3);
+    top: var(--esp-2);
+    cursor: pointer;
+}

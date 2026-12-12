@@ -1,0 +1,9 @@
+<div class="indicador">
+    <span class="etiqueta">@Etiqueta</span>
+    <span class="cifra">@ChildContent</span>
+</div>
+
+@code {
+    [Parameter, EditorRequired] public string Etiqueta { get; set; } = "";
+    [Parameter] public RenderFragment? ChildContent { get; set; }
+}

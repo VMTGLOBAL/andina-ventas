@@ -1,0 +1,6 @@
+<p class="estado-vacio">@ChildContent</p>
+
+@code {
+    /// Qué falta y la acción para empezar.
+    [Parameter, EditorRequired] public RenderFragment? ChildContent { get; set; }
+}

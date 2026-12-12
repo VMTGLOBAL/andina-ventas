@@ -1,0 +1,13 @@
+<span class="insignia @Tono">@Texto</span>
+
+@code {
+    [Parameter, EditorRequired] public string Texto { get; set; } = "";
+
+    string Tono => Texto switch
+    {
+        "Pendiente" => "aviso",
+        "Facturado" => "exito",
+        "Bloqueado" => "error",
+        _ => "info", // Exento y Entregado
+    };
+}

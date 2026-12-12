@@ -1,0 +1,23 @@
+<div class="campo">
+    <label for="@Para">@Etiqueta</label>
+    @ChildContent
+    @if (Error is not null)
+    {
+        <p id="@($"{Para}-error")" class="error">@Error</p>
+    }
+    else if (Ayuda is not null)
+    {
+        <p class="ayuda">@Ayuda</p>
+    }
+</div>
+
+@code {
+    [Parameter, EditorRequired] public string Etiqueta { get; set; } = "";
+
+    /// id del control. Con Error, el control lleva aria-describedby="{Para}-error".
+    [Parameter, EditorRequired] public string Para { get; set; } = "";
+
+    [Parameter] public string? Ayuda { get; set; }
+    [Parameter] public string? Error { get; set; }
+    [Parameter] public RenderFragment? ChildContent { get; set; }
+}

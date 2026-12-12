@@ -1,0 +1,19 @@
+<table class="tabla @(Filas > 10 ? "fija" : null)" @attributes="Atributos">
+    <thead>
+        <tr>@Encabezado</tr>
+    </thead>
+    <tbody>@ChildContent</tbody>
+</table>
+
+@code {
+    /// Celdas <th scope="col">. Las columnas de monto llevan class="monto-col".
+    [Parameter, EditorRequired] public RenderFragment? Encabezado { get; set; }
+
+    /// Filas <tr> del cuerpo.
+    [Parameter] public RenderFragment? ChildContent { get; set; }
+
+    /// Con más de 10 filas el encabezado queda fijo.
+    [Parameter] public int Filas { get; set; }
+
+    [Parameter(CaptureUnmatchedValues = true)] public IReadOnlyDictionary<string, object>? Atributos { get; set; }
+}

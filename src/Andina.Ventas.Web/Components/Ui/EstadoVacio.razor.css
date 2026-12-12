@@ -1,0 +1,6 @@
+.estado-vacio {
+    margin: 0;
+    padding: var(--esp-6);
+    text-align: center;
+    color: var(--texto-suave);
+}
