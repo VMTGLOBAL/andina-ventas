@@ -9,6 +9,19 @@ public static class MapeoLegado
     // CA-10: el legado guarda los textos con entidades HTML.
     static string Texto(string guardado) => WebUtility.HtmlDecode(guardado);
 
+    public static Usuario Usuario(FilaUsuario fila) =>
+        new(fila.UserId, Texto(fila.RealName), fila.Password, fila.RoleId, fila.Inactive);
+
+    // El legado guarda secciones y áreas separadas por «;», a veces repetidas (A-14).
+    public static RolUsuario Rol(FilaRol fila) =>
+        new(Texto(fila.Role), Codigos(fila.Sections), Codigos(fila.Areas), fila.Inactive);
+
+    static HashSet<int> Codigos(string? lista) =>
+    [
+        .. (lista ?? "").Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+            .Select(c => int.TryParse(c, out var codigo) ? codigo : 0).Where(c => c > 0),
+    ];
+
     public static ListaPrecios Lista(FilaLista fila) =>
         new(fila.Id, Texto(fila.SalesType), fila.TaxIncluded, (decimal)fila.Factor);
 
@@ -24,17 +37,18 @@ public static class MapeoLegado
         var bloqueados = estados.Where(e => e.DissallowInvoices).Select(e => e.Id).ToHashSet();
         var gravados = tipos.Where(t => t.Rate > 0).Select(t => t.Id).ToHashSet();
         var gruposGravados = grupos.Where(g => gravados.Contains(g.TaxTypeId)).Select(g => g.TaxGroupId).ToHashSet();
-        // El grupo de impuesto del cliente es el de su primera sucursal.
-        var grupoDe = sucursales.GroupBy(s => s.DebtorNo)
-            .ToDictionary(g => g.Key, g => g.MinBy(s => s.BranchCode)!.TaxGroupId);
+        // El grupo de impuesto está en la sucursal; la primera es la que se usa por defecto.
+        var sucursalesDe = sucursales.OrderBy(s => s.BranchCode).ToLookup(s => s.DebtorNo,
+            s => new SucursalCliente(s.BranchCode.ToString(), Exenta: !gruposGravados.Contains(s.TaxGroupId)));
 
         return [.. clientes.OrderBy(c => c.DebtorNo).Select(c => new Cliente(
             c.DebtorNo.ToString(),
             Texto(c.Name),
             porLista[c.SalesType],
             (decimal)c.Discount,
-            Exento: grupoDe.TryGetValue(c.DebtorNo, out var grupo) && !gruposGravados.Contains(grupo), // CA-04
-            Bloqueado: bloqueados.Contains(c.CreditStatus)))]; // CA-08
+            Exento: sucursalesDe[c.DebtorNo].FirstOrDefault()?.Exenta ?? false, // CA-04
+            Bloqueado: bloqueados.Contains(c.CreditStatus), // CA-08
+            Sucursales: [.. sucursalesDe[c.DebtorNo]]))];
     }
 
     public static IReadOnlyList<Producto> Productos(

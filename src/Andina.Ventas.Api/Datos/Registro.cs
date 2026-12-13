@@ -36,6 +36,15 @@ public static class Registro
         servicios.AddScoped<IReferenciasLegado, ReferenciasLegado>();
         servicios.AddScoped<IContadorDocumentos, ContadorDocumentos>();
         servicios.AddScoped<ServicioNumeracion>();
+        servicios.AddScoped<IRepositorioPedidos, RepositorioPedidos>();
+        servicios.AddScoped<ServicioPedidos>();
+        servicios.AddScoped<IRepositorioEntregas, RepositorioEntregas>();
+        servicios.AddScoped<ServicioEntregas>();
+        servicios.AddScoped<IRepositorioFacturas, RepositorioFacturas>();
+        servicios.AddScoped<ServicioFacturas>();
+        servicios.AddScoped<IRepositorioUsuarios, RepositorioUsuarios>();
+        servicios.AddScoped<ServicioAcceso>();
+        servicios.AddSingleton(TimeProvider.System);
         servicios.AddSingleton<IComprobadorBases, ComprobadorBases>();
         return servicios;
     }

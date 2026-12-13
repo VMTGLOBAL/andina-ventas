@@ -88,6 +88,25 @@ public sealed class FilaTransaccion
     public string Reference { get; set; } = "";
 }
 
+public sealed class FilaUsuario
+{
+    public int Id { get; set; }
+    public string UserId { get; set; } = "";
+    public string Password { get; set; } = "";
+    public string RealName { get; set; } = "";
+    public int RoleId { get; set; }
+    public bool Inactive { get; set; }
+}
+
+public sealed class FilaRol
+{
+    public int Id { get; set; }
+    public string Role { get; set; } = "";
+    public string? Sections { get; set; }
+    public string? Areas { get; set; }
+    public bool Inactive { get; set; }
+}
+
 public sealed class FilaPedidoLegado
 {
     public int OrderNo { get; set; }

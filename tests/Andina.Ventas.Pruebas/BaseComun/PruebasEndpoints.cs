@@ -22,6 +22,9 @@ public class PruebasEndpoints
     static readonly Producto[] Diez = [.. Enumerable.Range(1, 10).Select(i =>
         new Producto($"P-{i:00}", $"Producto {i}", 0.15m, [new PrecioProducto(1, 11.50m, true)]))];
 
+    // Fuera de la lista de diez: solo se busca por código.
+    static readonly Producto Mon24 = new("MON-24", "Monitor 24", 0.15m, [new PrecioProducto(1, 218.39m, true)]);
+
     sealed class Doble(bool legado = true, bool nuevo = true)
         : IRepositorioClientes, IRepositorioProductos, IRepositorioListas, IComprobadorBases
     {
@@ -35,7 +38,7 @@ public class PruebasEndpoints
             Task.FromResult<IReadOnlyList<Producto>>(Diez);
 
         Task<Producto?> IRepositorioProductos.BuscarAsync(string codigo, CancellationToken ct) =>
-            Task.FromResult(Diez.FirstOrDefault(p => p.Codigo == codigo));
+            Task.FromResult(Diez.Append(Mon24).FirstOrDefault(p => p.Codigo == codigo));
 
         public Task<ListaPrecios?> BuscarPorNombreAsync(string nombre, CancellationToken ct) =>
             Task.FromResult(new[] { Minorista, Mayorista }
@@ -97,7 +100,7 @@ public class PruebasEndpoints
 
     [Theory]
     [InlineData("minorista", 10.00, 1.50, 11.50)]
-    [InlineData("mayorista", 9.00, 1.35, 10.35)]
+    [InlineData("mayorista", 10.35, 1.55, 11.90)]
     public async Task CA05_CA06_GetPrecios_DevuelveSinIvaIvaYFinal(string lista, double sinIva, double iva, double final)
     {
         var precio = await Api().GetFromJsonAsync<JsonElement>($"/api/precios?producto=P-01&lista={lista}");
@@ -106,6 +109,12 @@ public class PruebasEndpoints
         Assert.Equal((decimal)iva, precio.GetProperty("iva").GetDecimal());
         Assert.Equal((decimal)final, precio.GetProperty("final").GetDecimal());
     }
+
+    [Theory]
+    [InlineData("minorista", """{"sinIva":189.90,"iva":28.49,"final":218.39}""")]
+    [InlineData("mayorista", """{"sinIva":196.55,"iva":29.48,"final":226.03}""")]
+    public async Task CA16_GetPreciosDeMon24_DevuelveLosMontosDeCadaLista(string lista, string esperado) =>
+        Assert.Equal(esperado, await Api().GetStringAsync($"/api/precios?producto=MON-24&lista={lista}"));
 
     [Theory]
     [InlineData("producto=NADA&lista=minorista", HttpStatusCode.NotFound)]
