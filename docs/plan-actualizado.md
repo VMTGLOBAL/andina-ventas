@@ -109,14 +109,46 @@ La conversación principal solo orquesta y recibe informes cortos. El trabajo pe
 | 2 | **Usuario para la paridad.** En la base del taller, `alumno` está inactivo (`inactive` = 1) y solo `admin` puede entrar. El test de paridad entra al legado como `alumno`, así que hoy fallaría al iniciar. Opciones: activar `alumno` desde la administración de usuarios del legado, o definir `LEGADO_USUARIO` y `LEGADO_CLAVE` con otro usuario. Claude no puede hacerlo: el legado es de solo lectura | Una persona |
 | 3 | ~~Hacer commit de estos cambios~~ Hecho el 2026-12-12 en `feature/pruebas` | Equipo |
 
+El punto 2 sigue pendiente después de `/migrar-todo` y detiene la paridad de los tres frentes.
+
 Entorno comprobado el 2026-12-12: Docker. `LEGADO_URL` = `http://localhost:8080/` responde, las dos cadenas de conexión están definidas y el servidor MCP `legado` contesta.
 
-## 8. Lo que todavía no está hecho
+## 8. Estado del corte 1 (2026-12-12, después de `/migrar-todo`)
 
-- **Ningún código nuevo de pedidos, facturas, entregas, acceso ni pantallas.** Esta sesión dejó listas las herramientas y las specs.
-- **El código de la base común todavía corrige el IVA** (primera versión de la spec). Sus 45 pruebas pasan, pero contra los criterios anteriores. Se ajusta en el paso 1 del carril API.
-- `/paridad` y `/migrar-todo` están escritos pero **no se han corrido**: hasta que existan las rutas de pedidos, la paridad no tiene qué comparar.
-- El paso de login en el test de paridad del front (`tests/Andina.Ventas.Paridad/NuevoWeb.cs`) se agrega al unir los carriles.
+### Hecho
+
+| Frente | Criterios del corte 1 |
+|---|---|
+| Base común | CA-01 a CA-16 (precios e IVA ajustados a la spec revisada) |
+| Pedidos | 19 criterios y `POST /api/pedidos/calcular` |
+| Entregas | CA-01 a CA-07 |
+| Facturas | CA-01 a CA-11 |
+| Acceso | CA-01 a CA-17 (API y pantalla) |
+| Pantallas | CA-P01 a CA-P18; la parte de navegador de CA-P13 y CA-P16 la comprueba la paridad |
+
+Los dos carriles están unidos en `feature/pruebas`, con el front conectado al API real: **239 pruebas, 239 pasan**. El API arranca contra la base real y responde en salud, clientes, productos, pedidos y facturas.
+
+### Falta
+
+- **La paridad no se ha ejecutado** en ningún frente. La detiene el usuario del legado (punto 2 de la sección 7).
+- El recorrido a mano de la sección 10.
+
+### Lo que hubo que corregir al unir
+
+| Qué pasó | Arreglo |
+|---|---|
+| Git no marcó conflictos, pero la solución no compilaba: las carpetas de pruebas `Pedidos` y `Facturas` crean espacios de nombres con el mismo nombre que dos pantallas | Las pruebas de pantallas nombran el componente completo |
+| El test de paridad del front no pasaba por `/entrar`, así que todas las pantallas redirigían al ingreso | `NuevoWeb.cs` entra con `LEGADO_USUARIO` y `LEGADO_CLAVE` antes de recorrerlas |
+| El mismo test podía tomar `/pedidos/nuevo` como el pedido número «nuevo» | La expresión que lee el número excluye `nuevo` |
+
+Los dos arreglos de `NuevoWeb.cs` compilan, pero **no se han probado**: se verán al correr la paridad de `pantallas`.
+
+### Por decidir
+
+- Inicio muestra datos de facturas también a quien no tiene esa opción en el menú.
+- El diseño pide «Entrega» y «Precios» en los detalles y el API no devuelve esos campos.
+- `POST /api/pedidos` sin cliente responde 422 (error de negocio). El contrato se puede leer como 400: conviene aclararlo.
+- El API acepta cantidad 0, como el legado; la pantalla la rechaza.
 
 ## 9. Riesgos conocidos
 
@@ -127,6 +159,8 @@ Entorno comprobado el 2026-12-12: Docker. `LEGADO_URL` = `http://localhost:8080/
 | Claves en MD5 sin sal y sin bloqueo por intentos | A-02 y A-10 de `specs/acceso.md` |
 | El API no exige sesión: confía en el front | «Correcciones pendientes» de `specs/acceso.md` |
 | Se cobra de más a mayoristas y exentos (se replica el legado) | «Correcciones pendientes» de `specs/base-comun.md` |
+| Dos «Entregar» o «Facturar» a la vez no duplican, pero el segundo responde 500 | Corte 2 (CA-12 de `specs/facturas.md`) |
+| Si el legado transforma la clave antes del MD5, una clave con `& < > " '` no coincidiría. Sin verificar | Pendiente de revisar en el legado |
 
 ## 10. Cómo se comprueba al final
 
@@ -143,3 +177,5 @@ Entorno comprobado el 2026-12-12: Docker. `LEGADO_URL` = `http://localhost:8080/
 4. **Lo que `CLAUDE.md` promete tiene que existir.** Un comando anunciado que no está hace perder turnos enteros.
 5. **Los datos mandan sobre la lectura del código.** El inventario que no consultó la base se equivocó en el redondeo del IVA.
 6. **Paralelo solo donde las carpetas no se cruzan; la paridad siempre en serie.**
+7. **Sin conflictos de git no significa que compile.** Después de unir, compilar y probar antes de dar el paso por bueno.
+8. **Un API o un front que ya estaba corriendo muestra la versión anterior** y además bloquea la compilación. Reiniciarlos después de unir.
