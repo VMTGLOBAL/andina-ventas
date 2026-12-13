@@ -57,9 +57,9 @@ public class PruebasFormularios : PruebaPantalla
     }
 
     [Theory]
-    [InlineData(typeof(Pedidos), null)]
+    [InlineData(typeof(Andina.Ventas.Web.Components.Pantallas.Pedidos), null)]
     [InlineData(typeof(NuevoPedido), null)]
-    [InlineData(typeof(Facturas), null)]
+    [InlineData(typeof(Andina.Ventas.Web.Components.Pantallas.Facturas), null)]
     [InlineData(typeof(PedidoDetallePantalla), "PED-00004")]
     [InlineData(typeof(FacturaDetallePantalla), "001-001-000000005")]
     public void CAP13_LasPantallasNuevasTambienMarcanLista(Type pantalla, string? numero)

@@ -54,7 +54,7 @@ public class PruebasImpresion : PruebaPantalla
             new("001-001-000000006", "PED-00005", "María José Ñaupari", Hoy, 1234.50m),
         ]);
 
-        var vista = Render<Facturas>();
+        var vista = Render<Andina.Ventas.Web.Components.Pantallas.Facturas>();
 
         var filas = vista.FindAll($"{P("tabla-facturas")} tbody tr");
         Assert.Equal(["001-001-000000006", "María José Ñaupari", "12/12/2026", "$ 1.234,50"],

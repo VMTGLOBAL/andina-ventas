@@ -16,7 +16,7 @@ public class PruebasPedidos : PruebaPantalla
             new("PED-00003", "1", "María José Ñaupari", Hoy.AddDays(-1), "Pendiente", 8.00m),
         ]);
 
-        var vista = Render<Pedidos>();
+        var vista = Render<Andina.Ventas.Web.Components.Pantallas.Pedidos>();
 
         var filas = vista.FindAll($"{P("tabla-pedidos")} tbody tr");
         Assert.Equal(["PED-00005", "PED-00004", "PED-00003", "PED-00002"],
@@ -31,7 +31,7 @@ public class PruebasPedidos : PruebaPantalla
     [Fact]
     public void CAP05_SinPedidosMuestraElEstadoVacioConElEnlace()
     {
-        var vista = Render<Pedidos>();
+        var vista = Render<Andina.Ventas.Web.Components.Pantallas.Pedidos>();
 
         Assert.Equal("Aún no hay pedidos. Crea el primero.", vista.Find(".estado-vacio").TextContent.Trim());
         var enlace = Assert.Single(vista.FindAll(P("nuevo-pedido")));
