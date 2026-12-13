@@ -1,0 +1,28 @@
+.tabla {
+    width: 100%;
+    border-collapse: collapse;
+}
+
+.tabla ::deep th,
+.tabla ::deep td {
+    height: 44px;
+    padding: var(--esp-2) var(--esp-3);
+    border-bottom: 1px solid var(--borde);
+    text-align: left;
+}
+
+.tabla ::deep th {
+    font-size: var(--t-sm);
+    color: var(--texto-suave);
+}
+
+.tabla ::deep .monto-col {
+    text-align: right;
+    font-variant-numeric: tabular-nums;
+}
+
+.fija ::deep th {
+    position: sticky;
+    top: 0;
+    background: var(--superficie);
+}

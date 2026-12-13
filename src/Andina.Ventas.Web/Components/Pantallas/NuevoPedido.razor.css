@@ -1,0 +1,33 @@
+.columnas {
+    display: grid;
+    grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
+    align-items: start;
+    gap: var(--esp-5);
+}
+
+@media (max-width: 899px) {
+    .columnas {
+        grid-template-columns: minmax(0, 1fr);
+    }
+}
+
+.agregar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-start;
+    gap: var(--esp-3);
+}
+
+/* El botón queda a la altura de los controles, bajo las etiquetas. */
+.agregar ::deep .boton {
+    margin-top: var(--esp-5);
+}
+
+.condiciones {
+    font-size: var(--t-sm);
+    color: var(--texto-suave);
+}
+
+.error-api {
+    margin-bottom: var(--esp-4);
+}

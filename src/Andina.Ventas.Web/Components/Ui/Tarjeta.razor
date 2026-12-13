@@ -1,0 +1,13 @@
+<section class="tarjeta" @attributes="Atributos">
+    @if (Titulo is not null)
+    {
+        <h2>@Titulo</h2>
+    }
+    @ChildContent
+</section>
+
+@code {
+    [Parameter] public string? Titulo { get; set; }
+    [Parameter] public RenderFragment? ChildContent { get; set; }
+    [Parameter(CaptureUnmatchedValues = true)] public IReadOnlyDictionary<string, object>? Atributos { get; set; }
+}

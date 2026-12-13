@@ -1,0 +1,14 @@
+<span class="insignia @Tono" @attributes="Atributos">@Texto</span>
+
+@code {
+    [Parameter, EditorRequired] public string Texto { get; set; } = "";
+    [Parameter(CaptureUnmatchedValues = true)] public IReadOnlyDictionary<string, object>? Atributos { get; set; }
+
+    string Tono => Texto switch
+    {
+        "Pendiente" => "aviso",
+        "Facturado" => "exito",
+        "Bloqueado" => "error",
+        _ => "info", // Exento y Entregado
+    };
+}

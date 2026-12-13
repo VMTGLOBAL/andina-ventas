@@ -1,0 +1,6 @@
+.indicadores {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, calc(var(--esp-8) * 5)), 1fr));
+    gap: var(--esp-4);
+    margin-bottom: var(--esp-5);
+}

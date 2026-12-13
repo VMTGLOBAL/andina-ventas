@@ -1,0 +1,80 @@
+@page "/clientes"
+@rendermode InteractiveServer
+@inject IApiVentas Api
+
+<PageTitle>Clientes · Comercial Andina</PageTitle>
+
+<div class="encabezado">
+    <h1>Clientes</h1>
+</div>
+
+@if (clientes is null)
+{
+    <p>Cargando…</p>
+}
+else
+{
+    <Tarjeta>
+        <Campo Etiqueta="Buscar por nombre o código" Para="buscar">
+            <input id="buscar" type="search" autocomplete="off" data-prueba="buscar"
+                   @bind="busqueda" @bind:event="oninput" />
+        </Campo>
+
+        @{ var visibles = Visibles(); }
+        @if (visibles.Count == 0)
+        {
+            <EstadoVacio>Ningún cliente coincide con la búsqueda. Borra el texto para verlos todos.</EstadoVacio>
+        }
+        else
+        {
+            <Tabla Filas="visibles.Count" data-prueba="tabla-clientes">
+                <Encabezado>
+                    <th scope="col">Código</th>
+                    <th scope="col">Nombre</th>
+                    <th scope="col">Lista</th>
+                    <th scope="col" class="monto-col">Descuento</th>
+                    <th scope="col">Estado</th>
+                </Encabezado>
+                <ChildContent>
+                    @foreach (var cliente in visibles)
+                    {
+                        <tr @key="cliente.Codigo">
+                            <td>@cliente.Codigo</td>
+                            <td>@cliente.Nombre</td>
+                            <td>@cliente.Lista</td>
+                            <td class="monto-col">@Formatos.Porcentaje(cliente.Descuento)</td>
+                            <td>
+                                @if (cliente.Exento)
+                                {
+                                    <Insignia Texto="Exento" />
+                                }
+                                @if (cliente.Bloqueado)
+                                {
+                                    <Insignia Texto="Bloqueado" />
+                                }
+                            </td>
+                        </tr>
+                    }
+                </ChildContent>
+            </Tabla>
+        }
+    </Tarjeta>
+
+    <MarcaLista />
+}
+
+@code {
+    IReadOnlyList<Cliente>? clientes;
+    string busqueda = "";
+
+    protected override async Task OnInitializedAsync() => clientes = await Api.ClientesAsync();
+
+    // CA-P03: filtra lo ya cargado, sin volver al API.
+    List<Cliente> Visibles()
+    {
+        var texto = busqueda.Trim();
+        return [.. clientes!.Where(c =>
+            c.Nombre.Contains(texto, StringComparison.CurrentCultureIgnoreCase)
+            || c.Codigo.Contains(texto, StringComparison.OrdinalIgnoreCase))];
+    }
+}

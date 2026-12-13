@@ -1,0 +1,27 @@
+<div class="documento" data-prueba="documento">
+    <Tarjeta>
+        <p class="empresa">Comercial Andina</p>
+        <h1>@Titulo <span data-prueba="doc-numero">@Numero</span></h1>
+        <dl class="datos">
+            <div><dt>Fecha</dt><dd data-prueba="doc-fecha">@Formatos.Fecha(Fecha)</dd></div>
+            <div><dt>Cliente</dt><dd data-prueba="doc-cliente">@Cliente</dd></div>
+        </dl>
+        <TablaLineas Lineas="Lineas" Impresa="true" />
+        <Totales Subtotal="Subtotal" Iva="Iva" Total="Total" Prueba="doc-" />
+    </Tarjeta>
+    <div class="solo-pantalla">
+        @* El clic lo atiende wwwroot/imprimir.js: la página no tiene circuito. *@
+        <Boton Texto="Imprimir" data-imprimir="true" />
+    </div>
+</div>
+
+@code {
+    [Parameter, EditorRequired] public string Titulo { get; set; } = "";
+    [Parameter, EditorRequired] public string Numero { get; set; } = "";
+    [Parameter, EditorRequired] public DateOnly Fecha { get; set; }
+    [Parameter, EditorRequired] public string Cliente { get; set; } = "";
+    [Parameter, EditorRequired] public IReadOnlyList<LineaDocumento> Lineas { get; set; } = [];
+    [Parameter, EditorRequired] public decimal Subtotal { get; set; }
+    [Parameter, EditorRequired] public decimal Iva { get; set; }
+    [Parameter, EditorRequired] public decimal Total { get; set; }
+}

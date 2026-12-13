@@ -1,0 +1,23 @@
+@if (Href is not null)
+{
+    <a class="@Clase" href="@Href" @attributes="Atributos">@Texto</a>
+}
+else
+{
+    <button type="@Tipo" class="@Clase" disabled="@Deshabilitado" @onclick="AlPulsar" @attributes="Atributos">@Texto</button>
+}
+
+@code {
+    [Parameter, EditorRequired] public string Texto { get; set; } = "";
+    [Parameter] public VarianteBoton Variante { get; set; } = VarianteBoton.Primario;
+
+    /// Con Href es un enlace con aspecto de botón.
+    [Parameter] public string? Href { get; set; }
+
+    [Parameter] public string Tipo { get; set; } = "button";
+    [Parameter] public bool Deshabilitado { get; set; }
+    [Parameter] public EventCallback AlPulsar { get; set; }
+    [Parameter(CaptureUnmatchedValues = true)] public IReadOnlyDictionary<string, object>? Atributos { get; set; }
+
+    string Clase => $"boton {Variante.ToString().ToLowerInvariant()}";
+}

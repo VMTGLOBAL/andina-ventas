@@ -1,0 +1,229 @@
+@page "/pedidos/nuevo"
+@rendermode InteractiveServer
+@using System.Globalization
+@inject IApiVentas Api
+@inject NavigationManager Navegacion
+
+<PageTitle>Nuevo pedido · Comercial Andina</PageTitle>
+
+<div class="encabezado">
+    <h1>Nuevo pedido</h1>
+</div>
+
+@if (clientes is null || productos is null)
+{
+    <p>Cargando…</p>
+}
+else
+{
+    @if (error is not null)
+    {
+        <div class="error-api"><Aviso Mensaje="@error" data-prueba="error" /></div>
+    }
+
+    <div class="columnas">
+        <div>
+            <Tarjeta>
+                <div class="agregar">
+                    <Campo Etiqueta="Producto" Para="producto" Error="@errorProducto">
+                        <select id="producto" data-prueba="producto" @bind="producto"
+                                aria-describedby="@(errorProducto is null ? null : "producto-error")">
+                            <option value="">Elige un producto</option>
+                            @foreach (var p in productos)
+                            {
+                                <option value="@p.Codigo">@p.Codigo · @p.Descripcion</option>
+                            }
+                        </select>
+                    </Campo>
+                    <Campo Etiqueta="Cantidad" Para="cantidad" Error="@errorCantidad">
+                        <input id="cantidad" type="number" step="any" inputmode="decimal" data-prueba="cantidad"
+                               @bind="cantidad" @bind:event="oninput"
+                               aria-describedby="@(errorCantidad is null ? null : "cantidad-error")" />
+                    </Campo>
+                    <Boton Texto="Agregar línea" Variante="VarianteBoton.Secundario" AlPulsar="AgregarAsync"
+                           data-prueba="agregar-linea" />
+                </div>
+
+                <div data-prueba="lineas">
+                    @if (lineas.Count == 0)
+                    {
+                        <EstadoVacio>Aún no hay líneas. Elige un producto y agrégalo.</EstadoVacio>
+                    }
+                    else
+                    {
+                        <Tabla Filas="lineas.Count">
+                            <Encabezado>
+                                <th scope="col">Producto</th>
+                                <th scope="col" class="monto-col">Cantidad</th>
+                                <th scope="col" class="monto-col">Precio</th>
+                                <th scope="col" class="monto-col">Importe</th>
+                                <th scope="col">Acción</th>
+                            </Encabezado>
+                            <ChildContent>
+                                @for (var i = 0; i < lineas.Count; i++)
+                                {
+                                    var linea = lineas[i];
+                                    var calculada = calculo?.Lineas.ElementAtOrDefault(i);
+                                    <tr @key="linea">
+                                        <td>@linea.Producto</td>
+                                        <td class="monto-col">@Formatos.Cantidad(linea.Cantidad)</td>
+                                        <td class="monto-col">
+                                            @if (calculada is null)
+                                            {
+                                                <text>—</text>
+                                            }
+                                            else
+                                            {
+                                                <Monto Valor="calculada.Precio" />
+                                            }
+                                        </td>
+                                        <td class="monto-col">
+                                            @if (calculada is null)
+                                            {
+                                                <text>—</text>
+                                            }
+                                            else
+                                            {
+                                                <Monto Valor="calculada.Importe" />
+                                            }
+                                        </td>
+                                        <td>
+                                            <Boton Texto="Quitar" Variante="VarianteBoton.Secundario"
+                                                   AlPulsar="() => QuitarAsync(linea)" />
+                                        </td>
+                                    </tr>
+                                }
+                            </ChildContent>
+                        </Tabla>
+                    }
+                </div>
+            </Tarjeta>
+        </div>
+
+        <div>
+            <Tarjeta>
+                <Campo Etiqueta="Cliente" Para="cliente" Error="@errorCliente">
+                    <select id="cliente" data-prueba="cliente" @bind="cliente" @bind:after="RecalcularAsync"
+                            aria-describedby="@(errorCliente is null ? null : "cliente-error")">
+                        <option value="">Elige un cliente</option>
+                        @foreach (var c in clientes)
+                        {
+                            @* CA-P06 *@
+                            <option value="@c.Codigo" disabled="@c.Bloqueado">@Opcion(c)</option>
+                        }
+                    </select>
+                </Campo>
+
+                @if (Elegido is { } elegido)
+                {
+                    <p class="condiciones">
+                        Lista @elegido.Lista · Descuento @Formatos.Porcentaje(elegido.Descuento)
+                        @if (elegido.Exento)
+                        {
+                            <Insignia Texto="Exento" />
+                        }
+                    </p>
+                }
+
+                <Totales Subtotal="calculo?.Subtotal" Iva="calculo?.Iva" Total="calculo?.Total" />
+
+                <Boton Texto="Guardar pedido" AlPulsar="GuardarAsync" Deshabilitado="guardando"
+                       data-prueba="guardar-pedido" />
+            </Tarjeta>
+        </div>
+    </div>
+
+    <MarcaLista />
+}
+
+@code {
+    /// Línea aún sin guardar. Es una clase: dos líneas iguales siguen siendo dos.
+    sealed class Borrador(string producto, decimal cantidad)
+    {
+        public string Producto => producto;
+        public decimal Cantidad => cantidad;
+    }
+
+    IReadOnlyList<Cliente>? clientes;
+    IReadOnlyList<Producto>? productos;
+    readonly List<Borrador> lineas = [];
+    CalculoPedido? calculo;
+
+    string cliente = "";
+    string producto = "";
+    string cantidad = "1";
+    string? error;
+    string? errorCliente;
+    string? errorProducto;
+    string? errorCantidad;
+    bool guardando;
+    int turno;
+
+    Cliente? Elegido => clientes?.FirstOrDefault(c => c.Codigo == cliente);
+
+    static string Opcion(Cliente c) =>
+        c.Nombre + (c.Exento ? " · Exento" : "") + (c.Bloqueado ? " · Bloqueado" : "");
+
+    protected override async Task OnInitializedAsync()
+    {
+        clientes = await Api.ClientesAsync();
+        productos = await Api.ProductosAsync();
+    }
+
+    async Task AgregarAsync()
+    {
+        var valida = decimal.TryParse(cantidad, NumberStyles.AllowLeadingSign | NumberStyles.AllowDecimalPoint,
+            CultureInfo.InvariantCulture, out var numero) && numero > 0;
+        errorProducto = producto == "" ? "Elige un producto" : null;
+        errorCantidad = valida ? null : "La cantidad debe ser mayor que cero"; // CA-P07
+        if (errorProducto is not null || errorCantidad is not null) return;
+
+        // La línea y los campos limpios se pintan antes de esperar el cálculo.
+        lineas.Add(new(producto, numero));
+        producto = "";
+        cantidad = "1";
+        await RecalcularAsync();
+    }
+
+    async Task QuitarAsync(Borrador linea)
+    {
+        lineas.Remove(linea);
+        await RecalcularAsync();
+    }
+
+    // CA-P17: precios, importes e IVA salen del API; el front no calcula.
+    async Task RecalcularAsync()
+    {
+        var mio = ++turno;
+        calculo = null;
+        error = null;
+        errorCliente = null;
+        if (cliente == "" || lineas.Count == 0) return;
+
+        var respuesta = await Api.CalcularPedidoAsync(Peticion());
+        if (mio != turno) return; // Ya hay un cambio más nuevo.
+        calculo = respuesta.Valor;
+        error = respuesta.Error;
+    }
+
+    // CA-P08
+    async Task GuardarAsync()
+    {
+        errorCliente = cliente == "" ? "Elige un cliente" : null;
+        if (errorCliente is not null || guardando) return;
+
+        guardando = true;
+        error = null;
+        var respuesta = await Api.CrearPedidoAsync(Peticion());
+        if (respuesta.Valor is { } creado)
+        {
+            Navegacion.NavigateTo($"/pedidos/{Uri.EscapeDataString(creado.Numero)}");
+            return;
+        }
+
+        error = respuesta.Error;
+        guardando = false;
+    }
+
+    PeticionPedido Peticion() => new(cliente, [.. lineas.Select(l => new LineaPedida(l.Producto, l.Cantidad))]);
+}

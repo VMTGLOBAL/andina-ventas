@@ -1,0 +1,60 @@
+@page "/productos"
+@rendermode InteractiveServer
+@inject IApiVentas Api
+
+<PageTitle>Productos · Comercial Andina</PageTitle>
+
+<div class="encabezado">
+    <h1>Productos</h1>
+</div>
+
+@if (filas is null)
+{
+    <p>Cargando…</p>
+}
+else
+{
+    <Tarjeta>
+        <Tabla Filas="filas.Length" data-prueba="tabla-productos">
+            <Encabezado>
+                <th scope="col">Código</th>
+                <th scope="col">Descripción</th>
+                <th scope="col" class="monto-col">Precio final Minorista</th>
+                <th scope="col" class="monto-col">IVA</th>
+            </Encabezado>
+            <ChildContent>
+                @foreach (var (producto, precio) in filas)
+                {
+                    <tr @key="producto.Codigo">
+                        <td>@producto.Codigo</td>
+                        <td>@producto.Descripcion</td>
+                        <td class="monto-col">
+                            @if (precio is null)
+                            {
+                                <text>—</text>
+                            }
+                            else
+                            {
+                                <Monto Valor="precio.Final" />
+                            }
+                        </td>
+                        <td class="monto-col">@Formatos.Porcentaje(producto.TarifaIva)</td>
+                    </tr>
+                }
+            </ChildContent>
+        </Tabla>
+    </Tarjeta>
+
+    <MarcaLista />
+}
+
+@code {
+    (Producto Producto, Precio? Precio)[]? filas;
+
+    // CA-P04: el precio final lo da el API; el front no calcula.
+    protected override async Task OnInitializedAsync()
+    {
+        var productos = await Api.ProductosAsync();
+        filas = await Task.WhenAll(productos.Select(async p => (p, await Api.PrecioAsync(p.Codigo, "minorista"))));
+    }
+}

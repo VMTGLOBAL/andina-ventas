@@ -1,0 +1,6 @@
+<div class="aviso" role="alert" @attributes="Atributos">@Mensaje</div>
+
+@code {
+    [Parameter, EditorRequired] public string Mensaje { get; set; } = "";
+    [Parameter(CaptureUnmatchedValues = true)] public IReadOnlyDictionary<string, object>? Atributos { get; set; }
+}

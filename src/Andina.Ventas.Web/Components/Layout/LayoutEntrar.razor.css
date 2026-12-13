@@ -1,0 +1,5 @@
+main {
+    max-width: calc(var(--esp-8) * 8);
+    margin: 0 auto;
+    padding: var(--esp-8) var(--esp-4);
+}

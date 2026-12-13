@@ -1,9 +1,51 @@
-﻿@inherits LayoutComponentBase
+@inherits LayoutComponentBase
+@inject NavigationManager Navegacion
 
-@Body
+<header class="barra">
+    <span class="empresa">Comercial Andina</span>
+    @if (Actual is { } actual)
+    {
+        <span>@actual.Texto</span>
+    }
+    @if (usuario?.Identity?.IsAuthenticated == true)
+    {
+        <div class="sesion">
+            <span data-prueba="usuario-actual">@usuario.NombreCompleto()</span>
+            @* CA-15: la cookie solo se borra con una petición HTTP, no desde el circuito. *@
+            <form method="post" action="/salir">
+                <AntiforgeryToken />
+                <Boton Texto="Salir" Tipo="submit" Variante="VarianteBoton.Secundario" data-prueba="salir" />
+            </form>
+        </div>
+    }
+</header>
+<div class="cuerpo">
+    @* CA-P01 y CA-13 *@
+    <nav class="menu" aria-label="Menú principal">
+        @foreach (var opcion in MenuVentas.Opciones.Where(o => usuario?.Ve(o.Clave) == true))
+        {
+            <a href="/@opcion.Ruta" data-prueba="menu-@opcion.Clave"
+               aria-current="@(opcion == Actual ? "page" : null)">@opcion.Texto</a>
+        }
+    </nav>
+    <main class="contenido">
+        <Permiso>@Body</Permiso>
+    </main>
+</div>
 
 <div id="blazor-error-ui" data-nosnippet>
     Ocurrió un error inesperado.
     <a href="." class="reload">Recargar</a>
     <span class="dismiss">🗙</span>
 </div>
+
+@code {
+    [CascadingParameter] public Task<AuthenticationState>? Estado { get; set; }
+
+    ClaimsPrincipal? usuario;
+
+    MenuVentas.Opcion? Actual => MenuVentas.Actual(Navegacion);
+
+    protected override async Task OnParametersSetAsync() =>
+        usuario = Estado is null ? null : (await Estado).User;
+}

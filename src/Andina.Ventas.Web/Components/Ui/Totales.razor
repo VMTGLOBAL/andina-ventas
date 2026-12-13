@@ -1,0 +1,21 @@
+<dl class="totales">
+    <dt>Subtotal</dt>
+    <dd>@Valor(Subtotal, "subtotal")</dd>
+    <dt>IVA 15 %</dt>
+    <dd>@Valor(Iva, "iva")</dd>
+    <dt class="final">Total</dt>
+    <dd class="final">@Valor(Total, "total")</dd>
+</dl>
+
+@code {
+    [Parameter] public decimal? Subtotal { get; set; }
+    [Parameter] public decimal? Iva { get; set; }
+    [Parameter] public decimal? Total { get; set; }
+
+    /// Prefijo de los data-prueba: "" en el detalle, "doc-" en la impresión, nulo para no ponerlos.
+    [Parameter] public string? Prueba { get; set; }
+
+    RenderFragment Valor(decimal? monto, string nombre) => monto is { } valor
+        ? @<Monto Valor="valor" data-prueba="@(Prueba is null ? null : Prueba + nombre)" />
+        : @<text>—</text>;
+}

@@ -1,0 +1,6 @@
+<span class="monto" data-valor="@Formatos.Invariante(Valor)" @attributes="Atributos">@Formatos.Dinero(Valor)</span>
+
+@code {
+    [Parameter, EditorRequired] public decimal Valor { get; set; }
+    [Parameter(CaptureUnmatchedValues = true)] public IReadOnlyDictionary<string, object>? Atributos { get; set; }
+}
