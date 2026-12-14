@@ -109,7 +109,7 @@ La conversación principal solo orquesta y recibe informes cortos. El trabajo pe
 | 2 | **Usuario para la paridad.** En la base del taller, `alumno` está inactivo (`inactive` = 1) y solo `admin` puede entrar. El test de paridad entra al legado como `alumno`, así que hoy fallaría al iniciar. Opciones: activar `alumno` desde la administración de usuarios del legado, o definir `LEGADO_USUARIO` y `LEGADO_CLAVE` con otro usuario. Claude no puede hacerlo: el legado es de solo lectura | Una persona |
 | 3 | ~~Hacer commit de estos cambios~~ Hecho el 2026-12-12 en `feature/pruebas` | Equipo |
 
-El punto 2 sigue pendiente después de `/migrar-todo` y detiene la paridad de los tres frentes.
+El punto 2 quedó resuelto el 2026-12-13: la prueba de paridad ya entra al legado.
 
 Entorno comprobado el 2026-12-12: Docker. `LEGADO_URL` = `http://localhost:8080/` responde, las dos cadenas de conexión están definidas y el servidor MCP `legado` contesta.
 
@@ -130,8 +130,11 @@ Los dos carriles están unidos en `feature/pruebas`, con el front conectado al A
 
 ### Falta
 
-- **La paridad no se ha ejecutado** en ningún frente. La detiene el usuario del legado (punto 2 de la sección 7).
+- **Paridad de `pedidos`: VERDE** el 2026-12-13, con los cuatro casos dorados iguales en los dos sistemas.
+- **Paridad de `facturas` y `pantallas`: sin ejecutar.**
 - El recorrido a mano de la sección 10.
+
+La primera corrida de `pedidos` salió ROJA por un fallo de la propia prueba: escribía la cantidad antes de que el legado respondiera, y el legado facturaba cantidad 1. `LegadoUi.cs` ahora espera a que el legado oculte su indicador de carga.
 
 ### Lo que hubo que corregir al unir
 
@@ -141,7 +144,7 @@ Los dos carriles están unidos en `feature/pruebas`, con el front conectado al A
 | El test de paridad del front no pasaba por `/entrar`, así que todas las pantallas redirigían al ingreso | `NuevoWeb.cs` entra con `LEGADO_USUARIO` y `LEGADO_CLAVE` antes de recorrerlas |
 | El mismo test podía tomar `/pedidos/nuevo` como el pedido número «nuevo» | La expresión que lee el número excluye `nuevo` |
 
-Los dos arreglos de `NuevoWeb.cs` compilan, pero **no se han probado**: se verán al correr la paridad de `pantallas`.
+Los dos arreglos de `NuevoWeb.cs` compilan, pero **no se han probado**: se verán al correr la paridad de `pantallas`. El de `LegadoUi.cs` quedó probado con la paridad de `pedidos`.
 
 ### Por decidir
 
