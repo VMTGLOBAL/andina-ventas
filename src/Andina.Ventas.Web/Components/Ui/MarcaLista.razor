@@ -1,0 +1,9 @@
+@* CA-P13: aparece cuando el circuito ya atiende los clics y la pantalla terminó de cargar. *@
+@if (RendererInfo.IsInteractive && Cargada)
+{
+    <span data-prueba="lista" hidden></span>
+}
+
+@code {
+    [Parameter] public bool Cargada { get; set; } = true;
+}

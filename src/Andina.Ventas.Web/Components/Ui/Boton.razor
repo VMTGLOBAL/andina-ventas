@@ -1,0 +1,27 @@
+@* Con Href es un enlace con forma de botón; sin él, un botón. Siempre con texto. *@
+@if (Href is not null)
+{
+    <a class="@Clase" href="@Href" @attributes="Atributos">@ChildContent</a>
+}
+else
+{
+    <button class="@Clase" type="@Tipo" disabled="@Deshabilitado" @onclick="AlPulsar" @attributes="Atributos">@ChildContent</button>
+}
+
+@code {
+    [Parameter] public VarianteBoton Variante { get; set; } = VarianteBoton.Primario;
+    [Parameter] public string? Href { get; set; }
+    [Parameter] public string Tipo { get; set; } = "button";
+    [Parameter] public bool Deshabilitado { get; set; }
+    [Parameter] public EventCallback AlPulsar { get; set; }
+    [Parameter, EditorRequired] public RenderFragment ChildContent { get; set; } = default!;
+
+    [Parameter(CaptureUnmatchedValues = true)] public Dictionary<string, object>? Atributos { get; set; }
+
+    string Clase => Variante switch
+    {
+        VarianteBoton.Secundario => "boton secundario",
+        VarianteBoton.Peligro => "boton peligro",
+        _ => "boton primario",
+    };
+}

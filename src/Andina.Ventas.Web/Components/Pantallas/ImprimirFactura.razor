@@ -1,0 +1,29 @@
+@page "/facturas/{Numero}/imprimir"
+@layout LayoutImpresion
+@* Sin @rendermode: se abre y se imprime sin esperar al circuito (CA-P16). *@
+@inject IApiVentas Api
+
+<PageTitle>Factura @Numero · Comercial Andina</PageTitle>
+
+<Aviso Mensaje="@error" />
+
+@if (factura is not null)
+{
+    <DocumentoImpreso Titulo="Factura" Numero="@factura.Numero" Fecha="factura.Fecha" Cliente="@factura.NombreCliente"
+                      Lineas="factura.Lineas" SumaLineas="factura.SumaLineas" Iva="factura.Iva" Total="factura.Total"
+                      IvaIncluido="factura.IvaIncluido" />
+}
+
+@code {
+    [Parameter] public string Numero { get; set; } = "";
+
+    FacturaDetalleApi? factura;
+    string? error;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        var respuesta = await Api.FacturaAsync(Numero);
+        factura = respuesta.Valor;
+        error = respuesta.Error;
+    }
+}

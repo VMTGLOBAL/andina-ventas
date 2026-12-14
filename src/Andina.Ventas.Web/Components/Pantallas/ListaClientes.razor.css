@@ -1,0 +1,10 @@
+.buscador {
+    max-width: 50%;
+    margin-bottom: var(--esp-4);
+}
+
+@media (max-width: 900px) {
+    .buscador {
+        max-width: 100%;
+    }
+}

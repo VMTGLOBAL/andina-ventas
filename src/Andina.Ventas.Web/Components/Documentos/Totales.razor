@@ -1,0 +1,38 @@
+@* Subtotal, IVA y total. Con Prefijo llevan data-prueba: «» en el detalle y «doc-» en la impresión. *@
+<dl class="totales">
+    <div>
+        <dt>Subtotal</dt>
+        <dd>@Cifra(Subtotal, "subtotal")</dd>
+    </div>
+    <div>
+        <dt>@EtiquetaIva</dt>
+        <dd>@Cifra(Iva, "iva")</dd>
+    </div>
+    <div class="final">
+        <dt>Total</dt>
+        <dd>@Cifra(Total, "total")</dd>
+    </div>
+</dl>
+
+@code {
+    /// Sin valor (todavía no hay cálculo) se muestra «—».
+    [Parameter] public decimal? Subtotal { get; set; }
+    [Parameter] public decimal? Iva { get; set; }
+    [Parameter] public decimal? Total { get; set; }
+    [Parameter] public string EtiquetaIva { get; set; } = "IVA 15 %";
+    [Parameter] public string? Prefijo { get; set; }
+
+    RenderFragment Cifra(decimal? valor, string nombre) => constructor =>
+    {
+        if (valor is not { } monto)
+        {
+            constructor.AddContent(0, "—");
+            return;
+        }
+
+        constructor.OpenComponent<Monto>(1);
+        constructor.AddAttribute(2, nameof(Monto.Valor), monto);
+        if (Prefijo is not null) constructor.AddAttribute(3, "data-prueba", Prefijo + nombre);
+        constructor.CloseComponent();
+    };
+}

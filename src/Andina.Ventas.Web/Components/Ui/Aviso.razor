@@ -1,0 +1,11 @@
+@if (Mensaje is not null)
+{
+    <div class="aviso" role="alert" @attributes="Atributos">@Mensaje</div>
+}
+
+@code {
+    /// El mensaje de error del API; sin mensaje no se pinta nada.
+    [Parameter] public string? Mensaje { get; set; }
+
+    [Parameter(CaptureUnmatchedValues = true)] public Dictionary<string, object>? Atributos { get; set; }
+}

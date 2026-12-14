@@ -1,0 +1,26 @@
+.acciones {
+    display: flex;
+    justify-content: flex-end;
+    margin-bottom: var(--esp-4);
+}
+
+.empresa {
+    margin: 0 0 var(--esp-2);
+    font-size: var(--t-lg);
+    font-weight: bold;
+}
+
+.cabecera {
+    display: grid;
+    grid-template-columns: max-content minmax(0, 1fr);
+    gap: var(--esp-1) var(--esp-4);
+    margin: var(--esp-4) 0 var(--esp-5);
+}
+
+dt {
+    color: var(--texto-suave);
+}
+
+dd {
+    margin: 0;
+}

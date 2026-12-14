@@ -1,6 +1,93 @@
 @page "/"
+@rendermode @(new InteractiveServerRenderMode(prerender: false))
+@inject IApiVentas Api
+@inject TimeProvider Reloj
 
-@* Esqueleto de la base común; las pantallas son del frente «pantallas». *@
-<PageTitle>Comercial Andina</PageTitle>
+<div class="titulo-pantalla">
+    <h1>Inicio</h1>
+    <Boton Href="/pedidos/nuevo">Nuevo pedido</Boton>
+</div>
 
-<h1>Comercial Andina</h1>
+<Aviso Mensaje="@error" />
+
+@* CA-P02: sin datos del API se muestra «—», no un cero. *@
+<div class="indicadores">
+    <Indicador Etiqueta="Pedidos pendientes">
+        <span data-prueba="indicador-pedidos-pendientes">@(pedidos?.Count(p => p.Estado == "Pendiente").ToString() ?? "—")</span>
+    </Indicador>
+    <Indicador Etiqueta="Facturado hoy">
+        @if (facturas is not null)
+        {
+            <Monto Valor="FacturadoHoy" data-prueba="indicador-facturado-hoy" />
+        }
+        else
+        {
+            <span data-prueba="indicador-facturado-hoy">—</span>
+        }
+    </Indicador>
+    <Indicador Etiqueta="Última factura">
+        <span data-prueba="ultima-factura">@(facturas?.FirstOrDefault()?.Numero ?? "—")</span>
+    </Indicador>
+</div>
+
+<Tarjeta Titulo="Por facturar">
+    @if (porFacturar is null)
+    {
+        @if (!cargada)
+        {
+            <p>Cargando…</p>
+        }
+    }
+    else if (porFacturar.Count == 0)
+    {
+        <EstadoVacio>No hay pedidos por facturar.</EstadoVacio>
+    }
+    else
+    {
+        <Tabla Filas="porFacturar">
+            <Encabezado>
+                <th scope="col">Número</th>
+                <th scope="col">Cliente</th>
+                <th scope="col">Fecha</th>
+                <th scope="col" class="num">Total</th>
+            </Encabezado>
+            <Fila Context="pedido">
+                <td><a href="@($"/pedidos/{Uri.EscapeDataString(pedido.Numero)}")">@pedido.Numero</a></td>
+                <td>@pedido.NombreCliente</td>
+                <td>@Formato.Fecha(pedido.Fecha)</td>
+                <td class="num"><Monto Valor="pedido.Total" /></td>
+            </Fila>
+        </Tabla>
+    }
+</Tarjeta>
+
+<MarcaLista Cargada="cargada" />
+
+@code {
+    IReadOnlyList<PedidoResumenApi>? pedidos;
+    IReadOnlyList<PedidoResumenApi>? porFacturar;
+    IReadOnlyList<FacturaResumenApi>? facturas;
+    string? error;
+    bool cargada;
+
+    decimal FacturadoHoy
+    {
+        get
+        {
+            var hoy = DateOnly.FromDateTime(Reloj.GetLocalNow().DateTime);
+            return facturas?.Where(f => f.Fecha == hoy).Sum(f => f.Total) ?? 0m;
+        }
+    }
+
+    protected override async Task OnInitializedAsync()
+    {
+        var dePedidos = await Api.PedidosAsync();
+        var deFacturas = await Api.FacturasAsync();
+
+        pedidos = dePedidos.Valor;
+        porFacturar = pedidos?.Where(p => p.Estado != "Facturado").ToList();
+        facturas = deFacturas.Valor;
+        error = dePedidos.Error ?? deFacturas.Error;
+        cargada = true;
+    }
+}

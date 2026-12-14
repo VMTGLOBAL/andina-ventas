@@ -1,0 +1,27 @@
+.insignia {
+    display: inline-block;
+    padding: var(--esp-1) var(--esp-2);
+    border-radius: var(--radio);
+    font-size: var(--t-sm);
+    white-space: nowrap;
+}
+
+.aviso {
+    color: var(--aviso);
+    background: var(--aviso-fondo);
+}
+
+.exito {
+    color: var(--exito);
+    background: var(--exito-fondo);
+}
+
+.error {
+    color: var(--error);
+    background: var(--error-fondo);
+}
+
+.info {
+    color: var(--info);
+    background: var(--info-fondo);
+}

@@ -1,0 +1,12 @@
+.hoja {
+    max-width: 800px;
+    margin: 0 auto;
+    padding: var(--esp-6) var(--esp-4);
+}
+
+@media print {
+    .hoja {
+        max-width: none;
+        padding: 0;
+    }
+}

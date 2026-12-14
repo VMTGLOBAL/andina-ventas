@@ -1,0 +1,63 @@
+@page "/pedidos"
+@rendermode @(new InteractiveServerRenderMode(prerender: false))
+@inject IApiVentas Api
+
+@* Con la lista vacía, «nuevo-pedido» es el enlace del estado vacío. *@
+<div class="titulo-pantalla">
+    <h1>Pedidos</h1>
+    <Boton Href="/pedidos/nuevo" data-prueba="@(SinPedidos ? null : "nuevo-pedido")">Nuevo pedido</Boton>
+</div>
+
+<Aviso Mensaje="@error" />
+
+<Tarjeta>
+    @if (pedidos is null)
+    {
+        @if (!cargada)
+        {
+            <p>Cargando…</p>
+        }
+    }
+    else if (SinPedidos)
+    {
+        <EstadoVacio>Aún no hay pedidos. <a href="/pedidos/nuevo" data-prueba="nuevo-pedido">Crea el primero</a>.</EstadoVacio>
+    }
+    else
+    {
+        <Tabla Filas="pedidos" data-prueba="tabla-pedidos">
+            <Encabezado>
+                <th scope="col">Número</th>
+                <th scope="col">Cliente</th>
+                <th scope="col">Fecha</th>
+                <th scope="col">Estado</th>
+                <th scope="col" class="num">Total</th>
+            </Encabezado>
+            <Fila Context="pedido">
+                <td><a href="@Rutas.Pedido(pedido.Numero)">@pedido.Numero</a></td>
+                <td>@pedido.NombreCliente</td>
+                <td>@Formato.Fecha(pedido.Fecha)</td>
+                <td><Insignia Texto="@pedido.Estado" /></td>
+                <td class="num"><Monto Valor="pedido.Total" /></td>
+            </Fila>
+        </Tabla>
+    }
+</Tarjeta>
+
+<MarcaLista Cargada="cargada" />
+
+@code {
+    IReadOnlyList<PedidoResumenApi>? pedidos;
+    string? error;
+    bool cargada;
+
+    bool SinPedidos => pedidos is { Count: 0 };
+
+    protected override async Task OnInitializedAsync()
+    {
+        var respuesta = await Api.PedidosAsync();
+        // CA-P05: el orden es estable, así que dentro de un mismo día manda el del API.
+        pedidos = respuesta.Valor?.OrderByDescending(p => p.Fecha).ToList();
+        error = respuesta.Error;
+        cargada = true;
+    }
+}

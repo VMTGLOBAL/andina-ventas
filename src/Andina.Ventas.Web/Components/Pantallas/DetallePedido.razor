@@ -1,0 +1,132 @@
+@page "/pedidos/{Numero}"
+@rendermode @(new InteractiveServerRenderMode(prerender: false))
+@using Microsoft.AspNetCore.Components.Authorization
+@inject IApiVentas Api
+@inject NavigationManager Navegacion
+
+@if (pedido is null)
+{
+    <div class="titulo-pantalla">
+        <h1>Pedido</h1>
+    </div>
+    <Aviso Mensaje="@error" data-prueba="error" />
+    @if (!cargada)
+    {
+        <p>Cargando…</p>
+    }
+}
+else
+{
+    <div class="titulo-pantalla">
+        <div class="titulo">
+            <h1>Pedido <span data-prueba="numero-pedido">@pedido.Numero</span></h1>
+            <Insignia Texto="@pedido.Estado" data-prueba="estado-pedido" />
+        </div>
+        <div class="acciones">
+            @if (puedeEntregar && pedido.Estado == "Pendiente")
+            {
+                <Boton Variante="VarianteBoton.Secundario" AlPulsar="EntregarAsync" Deshabilitado="ocupado"
+                       data-prueba="entregar">Entregar</Boton>
+            }
+            <Boton Variante="VarianteBoton.Secundario" Href="@Rutas.Imprimir(Rutas.Pedido(pedido.Numero))"
+                   data-prueba="imprimir" data-enhance-nav="false">Imprimir</Boton>
+            @if (puedeFacturar && pedido.Estado != "Facturado")
+            {
+                <Boton AlPulsar="FacturarAsync" Deshabilitado="ocupado" data-prueba="facturar">Facturar</Boton>
+            }
+        </div>
+    </div>
+
+    <Aviso Mensaje="@error" data-prueba="error" />
+
+    <div class="bloques">
+        <Tarjeta>
+            <dl class="datos">
+                <div>
+                    <dt>Cliente</dt>
+                    <dd>@pedido.NombreCliente</dd>
+                </div>
+                <div>
+                    <dt>Fecha</dt>
+                    <dd>@Formato.Fecha(pedido.Fecha)</dd>
+                </div>
+                <div>
+                    <dt>Precios</dt>
+                    <dd>@(pedido.IvaIncluido ? "IVA incluido" : "Sin IVA incluido")</dd>
+                </div>
+            </dl>
+        </Tarjeta>
+
+        <Tarjeta>
+            <TablaLineas Lineas="pedido.Lineas" />
+            <Totales Prefijo="" Subtotal="pedido.Subtotal" Iva="pedido.Iva" Total="pedido.Total" />
+        </Tarjeta>
+    </div>
+}
+
+<MarcaLista Cargada="cargada" />
+
+@code {
+    [Parameter] public string Numero { get; set; } = "";
+    [CascadingParameter] public Task<AuthenticationState>? Autenticacion { get; set; }
+
+    PedidoDetalleApi? pedido;
+    string? error;
+    bool cargada;
+    bool ocupado;
+    bool puedeEntregar;
+    bool puedeFacturar;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        // CA-14: cada botón pide su acción del rol.
+        var usuario = Autenticacion is null ? null : (await Autenticacion).User;
+        puedeEntregar = usuario?.Puede("entregar") == true;
+        puedeFacturar = usuario?.Puede("facturar") == true;
+
+        var respuesta = await Api.PedidoAsync(Numero);
+        pedido = respuesta.Valor;
+        error = respuesta.Error;
+        cargada = true;
+    }
+
+    // CA-P18
+    async Task EntregarAsync()
+    {
+        if (ocupado) return;
+        ocupado = true;
+        error = null;
+
+        var respuesta = await Api.EntregarAsync(Numero);
+        if (respuesta.Exito) pedido = pedido! with { Estado = respuesta.Valor.EstadoPedido };
+        else await RechazarAsync(respuesta.Codigo, respuesta.Error);
+
+        ocupado = false;
+    }
+
+    // CA-P10
+    async Task FacturarAsync()
+    {
+        if (ocupado) return;
+        ocupado = true;
+        error = null;
+
+        var respuesta = await Api.FacturarAsync(Numero);
+        if (respuesta.Exito)
+        {
+            // Los botones quedan deshabilitados mientras se abre la factura.
+            Navegacion.NavigateTo(Rutas.Factura(respuesta.Valor.Numero));
+            return;
+        }
+
+        await RechazarAsync(respuesta.Codigo, respuesta.Error);
+        ocupado = false;
+    }
+
+    /// Con 409 el pedido cambió por otro lado: se vuelve a leer para mostrar su estado.
+    async Task RechazarAsync(int codigo, string mensaje)
+    {
+        if (codigo == 409 && (await Api.PedidoAsync(Numero)).Valor is { } actual) pedido = actual;
+        error = mensaje;
+    }
+}

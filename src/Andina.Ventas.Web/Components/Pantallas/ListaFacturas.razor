@@ -1,0 +1,56 @@
+@page "/facturas"
+@rendermode @(new InteractiveServerRenderMode(prerender: false))
+@inject IApiVentas Api
+
+<div class="titulo-pantalla">
+    <h1>Facturas</h1>
+</div>
+
+<Aviso Mensaje="@error" />
+
+<Tarjeta>
+    @if (facturas is null)
+    {
+        @if (!cargada)
+        {
+            <p>Cargando…</p>
+        }
+    }
+    else if (facturas.Count == 0)
+    {
+        <EstadoVacio>Aún no hay facturas. <a href="/pedidos">Factura un pedido</a>.</EstadoVacio>
+    }
+    else
+    {
+        <Tabla Filas="facturas" data-prueba="tabla-facturas">
+            <Encabezado>
+                <th scope="col">Número</th>
+                <th scope="col">Cliente</th>
+                <th scope="col">Fecha</th>
+                <th scope="col" class="num">Total</th>
+            </Encabezado>
+            <Fila Context="factura">
+                <td><a href="@Rutas.Factura(factura.Numero)">@factura.Numero</a></td>
+                <td>@factura.NombreCliente</td>
+                <td>@Formato.Fecha(factura.Fecha)</td>
+                <td class="num"><Monto Valor="factura.Total" /></td>
+            </Fila>
+        </Tabla>
+    }
+</Tarjeta>
+
+<MarcaLista Cargada="cargada" />
+
+@code {
+    IReadOnlyList<FacturaResumenApi>? facturas;
+    string? error;
+    bool cargada;
+
+    protected override async Task OnInitializedAsync()
+    {
+        var respuesta = await Api.FacturasAsync();
+        facturas = respuesta.Valor?.OrderByDescending(f => f.Fecha).ToList();
+        error = respuesta.Error;
+        cargada = true;
+    }
+}
