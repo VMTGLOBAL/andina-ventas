@@ -9,6 +9,7 @@ public sealed class FilaCliente
     public int SalesType { get; set; }
     public int CreditStatus { get; set; }
     public double Discount { get; set; }
+    public bool Inactive { get; set; }
 }
 
 public sealed class FilaSucursal
@@ -16,6 +17,8 @@ public sealed class FilaSucursal
     public int BranchCode { get; set; }
     public int DebtorNo { get; set; }
     public int TaxGroupId { get; set; }
+    public string BranchRef { get; set; } = "";
+    public bool Inactive { get; set; }
 }
 
 public sealed class FilaLista
@@ -37,6 +40,11 @@ public sealed class FilaProducto
     public string StockId { get; set; } = "";
     public string Description { get; set; } = "";
     public int TaxTypeId { get; set; }
+    public string Units { get; set; } = "";
+    /// B comprado, M fabricado, D servicio, F activo fijo.
+    public string MbFlag { get; set; } = "B";
+    public bool NoSale { get; set; }
+    public bool Inactive { get; set; }
 }
 
 public sealed class FilaPrecio

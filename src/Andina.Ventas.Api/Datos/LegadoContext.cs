@@ -54,6 +54,7 @@ public sealed partial class LegadoContext : DbContext
             e.Property(x => x.SalesType).HasColumnName("sales_type");
             e.Property(x => x.CreditStatus).HasColumnName("credit_status");
             e.Property(x => x.Discount).HasColumnName("discount");
+            e.Property(x => x.Inactive).HasColumnName("inactive");
         });
         modelo.Entity<FilaSucursal>(e =>
         {
@@ -61,6 +62,8 @@ public sealed partial class LegadoContext : DbContext
             e.Property(x => x.BranchCode).HasColumnName("branch_code");
             e.Property(x => x.DebtorNo).HasColumnName("debtor_no");
             e.Property(x => x.TaxGroupId).HasColumnName("tax_group_id");
+            e.Property(x => x.BranchRef).HasColumnName("branch_ref");
+            e.Property(x => x.Inactive).HasColumnName("inactive");
         });
         modelo.Entity<FilaLista>(e =>
         {
@@ -82,6 +85,10 @@ public sealed partial class LegadoContext : DbContext
             e.Property(x => x.StockId).HasColumnName("stock_id");
             e.Property(x => x.Description).HasColumnName("description");
             e.Property(x => x.TaxTypeId).HasColumnName("tax_type_id");
+            e.Property(x => x.Units).HasColumnName("units");
+            e.Property(x => x.MbFlag).HasColumnName("mb_flag");
+            e.Property(x => x.NoSale).HasColumnName("no_sale");
+            e.Property(x => x.Inactive).HasColumnName("inactive");
         });
         modelo.Entity<FilaPrecio>(e =>
         {

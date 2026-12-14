@@ -24,17 +24,19 @@ public static class MapeoLegado
         var bloqueados = estados.Where(e => e.DissallowInvoices).Select(e => e.Id).ToHashSet();
         var gravados = tipos.Where(t => t.Rate > 0).Select(t => t.Id).ToHashSet();
         var gruposGravados = grupos.Where(g => gravados.Contains(g.TaxTypeId)).Select(g => g.TaxGroupId).ToHashSet();
-        // El grupo de impuesto del cliente es el de su primera sucursal.
-        var grupoDe = sucursales.GroupBy(s => s.DebtorNo)
-            .ToDictionary(g => g.Key, g => g.MinBy(s => s.BranchCode)!.TaxGroupId);
+        // CA-24: las sucursales y los clientes inactivos no existen para la venta.
+        var sucursalesDe = sucursales.Where(s => !s.Inactive).OrderBy(s => s.BranchCode).ToLookup(
+            s => s.DebtorNo,
+            s => new Sucursal(s.BranchCode.ToString(), Texto(s.BranchRef),
+                Exenta: !gruposGravados.Contains(s.TaxGroupId))); // CA-04 y CA-23
 
-        return [.. clientes.OrderBy(c => c.DebtorNo).Select(c => new Cliente(
+        return [.. clientes.Where(c => !c.Inactive).OrderBy(c => c.DebtorNo).Select(c => new Cliente(
             c.DebtorNo.ToString(),
             Texto(c.Name),
             porLista[c.SalesType],
             (decimal)c.Discount,
-            Exento: grupoDe.TryGetValue(c.DebtorNo, out var grupo) && !gruposGravados.Contains(grupo), // CA-04
-            Bloqueado: bloqueados.Contains(c.CreditStatus)))]; // CA-08
+            Bloqueado: bloqueados.Contains(c.CreditStatus), // CA-08
+            [.. sucursalesDe[c.DebtorNo]]))];
     }
 
     public static IReadOnlyList<Producto> Productos(
@@ -55,9 +57,13 @@ public static class MapeoLegado
             : (decimal)impuestos.Where(t => !exceptuados.Contains((tipoProducto, t.Id)))
                 .Select(t => t.Rate).DefaultIfEmpty(0).Max() / 100m;
 
-        return [.. productos.OrderBy(p => p.StockId, StringComparer.Ordinal).Select(p => new Producto(
+        // CA-24: fuera los inactivos, los no_sale y los activos fijos (mb_flag F).
+        var vendibles = productos.Where(p => !p.Inactive && !p.NoSale && p.MbFlag != "F");
+
+        return [.. vendibles.OrderBy(p => p.StockId, StringComparer.Ordinal).Select(p => new Producto(
             p.StockId,
             Texto(p.Description),
+            Texto(p.Units),
             Tarifa(p.TaxTypeId),
             [.. preciosDe[p.StockId].Select(x => new PrecioProducto(x.SalesTypeId, (decimal)x.Price))]))];
     }

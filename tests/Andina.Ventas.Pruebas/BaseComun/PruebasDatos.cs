@@ -1,5 +1,6 @@
 using System.Data.Common;
 using Andina.Ventas.Api.Datos;
+using Andina.Ventas.Dominio;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Diagnostics;
 
@@ -49,6 +50,7 @@ public class PruebasDatos
         Assert.Contains($"{prefijo}debtors_master", tablas);
         Assert.Contains($"{prefijo}stock_master", tablas);
         Assert.Contains($"{prefijo}prices", tablas);
+        Assert.Contains($"{prefijo}cust_branch", tablas);
         Assert.All(tablas, t => Assert.StartsWith(prefijo, t));
     }
 
@@ -118,6 +120,113 @@ public class PruebasDatos
             [], [new FilaTipoImpuestoProducto { Id = 1 }], [], [new FilaTipoImpuesto { Id = 1, Rate = 15 }]);
 
         Assert.Equal("Cable 2\" 'pro'", Assert.Single(productos).Descripcion);
+    }
+
+    [Theory]
+    [InlineData(typeof(FilaCliente), "inactive")]
+    [InlineData(typeof(FilaSucursal), "inactive")]
+    [InlineData(typeof(FilaSucursal), "branch_ref")]
+    [InlineData(typeof(FilaProducto), "inactive")]
+    [InlineData(typeof(FilaProducto), "no_sale")]
+    [InlineData(typeof(FilaProducto), "mb_flag")]
+    [InlineData(typeof(FilaProducto), "units")]
+    public void CA09_SeLeenLasColumnasDelLegado(Type fila, string columna)
+    {
+        using var contexto = Legado("0_");
+
+        Assert.Contains(columna, contexto.Model.FindEntityType(fila)!.GetProperties().Select(p => p.GetColumnName()));
+    }
+
+    static IReadOnlyList<Cliente> Clientes(FilaCliente[] clientes, params FilaSucursal[] sucursales) =>
+        MapeoLegado.Clientes(
+            clientes,
+            sucursales,
+            [new FilaLista { Id = 1, SalesType = "Minorista", TaxIncluded = true, Factor = 1 }],
+            [new FilaEstadoCredito { Id = 1 }],
+            [new FilaGrupoImpuesto { TaxGroupId = 1, TaxTypeId = 1 }, new FilaGrupoImpuesto { TaxGroupId = 2, TaxTypeId = 2 }],
+            [new FilaTipoImpuesto { Id = 1, Rate = 15 }, new FilaTipoImpuesto { Id = 2, Rate = 0 }]);
+
+    static FilaCliente FilaDeCliente(int numero, bool inactivo = false) =>
+        new() { DebtorNo = numero, Name = $"Cliente {numero}", SalesType = 1, CreditStatus = 1, Inactive = inactivo };
+
+    // El grupo 1 lleva IVA y el 2 es el exento.
+    static FilaSucursal Sucursal(int codigo, string referencia, int grupo, int cliente = 1, bool inactiva = false) =>
+        new() { BranchCode = codigo, DebtorNo = cliente, BranchRef = referencia, TaxGroupId = grupo, Inactive = inactiva };
+
+    static IReadOnlyList<Producto> Productos(params FilaProducto[] productos) =>
+        MapeoLegado.Productos(productos, [], [new FilaTipoImpuestoProducto { Id = 1 }], [],
+            [new FilaTipoImpuesto { Id = 1, Rate = 15 }]);
+
+    static FilaProducto FilaDeProducto(string codigo, string tipo = "B", bool inactivo = false, bool noSeVende = false) =>
+        new() { StockId = codigo, Description = codigo, Units = "und", TaxTypeId = 1, MbFlag = tipo, Inactive = inactivo, NoSale = noSeVende };
+
+    [Fact]
+    public void CA10_LaUnidadSeLeeComoTextoPlano()
+    {
+        var fila = FilaDeProducto("X");
+        fila.Units = "m&sup2;";
+
+        Assert.Equal("m²", Assert.Single(Productos(fila)).Unidad);
+    }
+
+    [Theory]
+    [InlineData(1, 2, true)]
+    [InlineData(2, 1, false)]
+    public void CA22_SinIndicarSucursal_SeUsaLaPrimeraPorBranchRef(int grupoNorte, int grupoCentro, bool exento)
+    {
+        // Por código la primera sería «Norte»; por branch_ref es «Centro».
+        var cliente = Assert.Single(Clientes([FilaDeCliente(1)],
+            Sucursal(1, "Norte", grupoNorte), Sucursal(2, "Centro", grupoCentro)));
+
+        Assert.Equal("2", cliente.SucursalPara(null).Valor!.Codigo);
+        Assert.Equal(exento, cliente.Exento);
+    }
+
+    [Fact]
+    public void CA23_SoloElDocumentoDeLaSucursalExentaNoLlevaIva()
+    {
+        var cliente = Assert.Single(Clientes([FilaDeCliente(1)], Sucursal(1, "A", 1), Sucursal(2, "B", 2)));
+        LineaCalculo[] lineas = [new(1, 100.00m, 0m, 0.15m)];
+
+        Totales Documento(string sucursal) =>
+            CalculadoraIva.Calcular(lineas, listaIncluyeIva: false, cliente.SucursalPara(sucursal).Valor!.Exenta);
+
+        Assert.Equal(15.00m, Documento("1").Iva);
+        Assert.Equal(0.00m, Documento("2").Iva);
+    }
+
+    [Fact]
+    public void CA24_UnClienteInactivo_NoAparece()
+    {
+        var clientes = Clientes([FilaDeCliente(1), FilaDeCliente(2, inactivo: true)],
+            Sucursal(1, "A", 1), Sucursal(2, "B", 1, cliente: 2));
+
+        Assert.Equal("1", Assert.Single(clientes).Codigo);
+    }
+
+    [Fact]
+    public void CA24_UnaSucursalInactiva_NoSeUsaNiSeAcepta()
+    {
+        var cliente = Assert.Single(Clientes([FilaDeCliente(1)],
+            Sucursal(1, "A", 2, inactiva: true), Sucursal(2, "B", 1)));
+
+        var inactiva = cliente.SucursalPara("1");
+
+        Assert.False(inactiva.Exito);
+        Assert.Equal("La sucursal no existe", inactiva.Error);
+        Assert.Equal("2", cliente.SucursalPara(null).Valor!.Codigo);
+        Assert.False(cliente.Exento);
+    }
+
+    [Fact]
+    public void CA24_ProductosInactivosNoVendiblesYActivosFijos_NoAparecen()
+    {
+        var productos = Productos(
+            FilaDeProducto("BIEN"), FilaDeProducto("SERVICIO", tipo: "D"), FilaDeProducto("FABRICADO", tipo: "M"),
+            FilaDeProducto("INACTIVO", inactivo: true), FilaDeProducto("NO-SE-VENDE", noSeVende: true),
+            FilaDeProducto("ACTIVO-FIJO", tipo: "F"));
+
+        Assert.Equal(["BIEN", "FABRICADO", "SERVICIO"], productos.Select(p => p.Codigo));
     }
 
     [Fact]

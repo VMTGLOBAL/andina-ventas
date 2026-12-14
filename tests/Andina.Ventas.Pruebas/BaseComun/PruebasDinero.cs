@@ -10,7 +10,7 @@ public class PruebasDinero
 
     // Precios base de 0_prices (lista Minorista, con IVA).
     static Producto Producto(string codigo, decimal precioBase, decimal tarifa = 0.15m) =>
-        new(codigo, codigo, tarifa, [new PrecioProducto(1, precioBase)]);
+        new(codigo, codigo, "und", tarifa, [new PrecioProducto(1, precioBase)]);
 
     static readonly Producto Mon24 = Producto("MON-24", 218.39m);
     static readonly Producto Lap14 = Producto("LAP-14", 977.50m);
@@ -134,7 +134,7 @@ public class PruebasDinero
     [Fact]
     public void CA20_PrecioPropioDeLaLista_NoAplicaElFactor()
     {
-        var producto = new Producto("P-1", "x", 0.15m,
+        var producto = new Producto("P-1", "x", "und", 0.15m,
             [new PrecioProducto(1, 100.00m), new PrecioProducto(2, 80.00m)]);
 
         Assert.Equal(80.00m, Mayorista.Precio(producto));
@@ -143,7 +143,7 @@ public class PruebasDinero
     [Fact]
     public void CA20_SinPrecioPropioNiBase_NoHayPrecio()
     {
-        var producto = new Producto("P-1", "x", 0.15m, [new PrecioProducto(2, 80.00m)]);
+        var producto = new Producto("P-1", "x", "und", 0.15m, [new PrecioProducto(2, 80.00m)]);
 
         Assert.Null(Minorista.Precio(producto));
     }

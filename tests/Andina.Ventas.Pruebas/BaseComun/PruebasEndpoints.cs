@@ -17,12 +17,14 @@ public class PruebasEndpoints
     static readonly ListaPrecios Mayorista = new(2, "Mayorista", false, 0.9m);
 
     static readonly Cliente[] Ocho = [.. Enumerable.Range(1, 8).Select(i =>
-        new Cliente($"{i}", $"Cliente {i}", Minorista, 0.05m, Exento: i == 4, Bloqueado: i == 5))];
+        new Cliente($"{i}", $"Cliente {i}", Minorista, 0.05m, Bloqueado: i == 5,
+            [new Sucursal($"{i}", "Matriz", Exenta: i == 4)]))];
 
     static readonly Producto[] Diez = [.. Enumerable.Range(1, 10).Select(i =>
-        new Producto($"P-{i:00}", $"Producto {i}", 0.15m, [new PrecioProducto(1, 11.50m)]))];
+        new Producto($"P-{i:00}", $"Producto {i}", "und", 0.15m, [new PrecioProducto(1, 11.50m)]))];
 
-    static readonly Producto Mon24 = new("MON-24", "Monitor", 0.15m, [new PrecioProducto(1, 218.39m)]);
+    static readonly Producto Mon24 = new("MON-24", "Monitor", "und", 0.15m, [new PrecioProducto(1, 218.39m)]);
+    static readonly Producto LibCont = new("LIB-CONT", "Libro", "und", 0m, [new PrecioProducto(1, 18.00m)]);
 
     sealed class Doble(bool legado = true, bool nuevo = true)
         : IRepositorioClientes, IRepositorioProductos, IRepositorioListas, IComprobadorBases
@@ -37,7 +39,7 @@ public class PruebasEndpoints
             Task.FromResult<IReadOnlyList<Producto>>(Diez);
 
         Task<Producto?> IRepositorioProductos.BuscarAsync(string codigo, CancellationToken ct) =>
-            Task.FromResult(Diez.Append(Mon24).FirstOrDefault(p => p.Codigo == codigo));
+            Task.FromResult(Diez.Append(Mon24).Append(LibCont).FirstOrDefault(p => p.Codigo == codigo));
 
         public Task<ListaPrecios?> BuscarPorNombreAsync(string nombre, CancellationToken ct) =>
             Task.FromResult(new[] { Minorista, Mayorista }
@@ -107,6 +109,18 @@ public class PruebasEndpoints
         Assert.Equal((decimal)sinIva, precio.GetProperty("sinIva").GetDecimal());
         Assert.Equal((decimal)iva, precio.GetProperty("iva").GetDecimal());
         Assert.Equal((decimal)final, precio.GetProperty("final").GetDecimal());
+    }
+
+    [Theory]
+    [InlineData("minorista", 18.00)]
+    [InlineData("mayorista", 16.20)]
+    public async Task CA21_GetPreciosDeTarifaCero_IvaCeroYSinIvaIgualAFinal(string lista, double esperado)
+    {
+        var precio = await Api().GetFromJsonAsync<JsonElement>($"/api/precios?producto=LIB-CONT&lista={lista}");
+
+        Assert.Equal((decimal)esperado, precio.GetProperty("final").GetDecimal());
+        Assert.Equal((decimal)esperado, precio.GetProperty("sinIva").GetDecimal());
+        Assert.Equal(0.00m, precio.GetProperty("iva").GetDecimal());
     }
 
     [Theory]
