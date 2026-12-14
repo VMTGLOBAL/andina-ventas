@@ -15,9 +15,6 @@ public static class EndpointsBase
         public static ProductoDto De(Producto p) => new(p.Codigo, p.Descripcion, p.TarifaIva);
     }
 
-    static IResult NoExiste(string mensaje) => Results.NotFound(new { error = mensaje });
-    static IResult Mala(string mensaje) => Results.BadRequest(new { error = mensaje });
-
     public static void MapearBaseComun(this IEndpointRouteBuilder app)
     {
         var api = app.MapGroup("/api");
@@ -39,7 +36,7 @@ public static class EndpointsBase
         api.MapGet("/clientes/{codigo}", async (string codigo, IRepositorioClientes repo, CancellationToken ct) =>
             await repo.BuscarAsync(codigo, ct) is { } cliente
                 ? Results.Ok(ClienteDto.De(cliente))
-                : NoExiste("El cliente no existe"));
+                : Errores.NoExiste("El cliente no existe"));
 
         api.MapGet("/productos", async (IRepositorioProductos repo, CancellationToken ct) =>
             Results.Ok((await repo.TodosAsync(ct)).Select(ProductoDto.De)));
@@ -47,21 +44,21 @@ public static class EndpointsBase
         api.MapGet("/productos/{codigo}", async (string codigo, IRepositorioProductos repo, CancellationToken ct) =>
             await repo.BuscarAsync(codigo, ct) is { } producto
                 ? Results.Ok(ProductoDto.De(producto))
-                : NoExiste("El producto no existe"));
+                : Errores.NoExiste("El producto no existe"));
 
         api.MapGet("/precios", async (string? producto, string? lista, IRepositorioProductos productos,
             IRepositorioListas listas, CancellationToken ct) =>
         {
-            if (string.IsNullOrWhiteSpace(producto)) return Mala("Falta el producto");
+            if (string.IsNullOrWhiteSpace(producto)) return Errores.PeticionMala("Falta el producto");
             if (lista?.ToLowerInvariant() is not ("minorista" or "mayorista"))
-                return Mala("La lista de precios debe ser minorista o mayorista");
+                return Errores.PeticionMala("La lista de precios debe ser minorista o mayorista");
 
-            if (await productos.BuscarAsync(producto, ct) is not { } encontrado) return NoExiste("El producto no existe");
-            if (await listas.BuscarPorNombreAsync(lista, ct) is not { } precios) return NoExiste("La lista de precios no existe");
+            if (await productos.BuscarAsync(producto, ct) is not { } encontrado) return Errores.NoExiste("El producto no existe");
+            if (await listas.BuscarPorNombreAsync(lista, ct) is not { } precios) return Errores.NoExiste("La lista de precios no existe");
 
             return CalculadoraIva.Precio(encontrado, precios) is { } precio
                 ? Results.Ok(precio)
-                : NoExiste("El producto no tiene precio");
+                : Errores.NoExiste("El producto no tiene precio");
         });
     }
 }
