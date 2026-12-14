@@ -48,7 +48,6 @@ public sealed class RepositorioProductos(LegadoContext legado) : IRepositorioPro
         CancellationToken ct) => MapeoLegado.Productos(
             await productos.ToListAsync(ct),
             await precios.ToListAsync(ct),
-            await legado.Listas.ToListAsync(ct),
             await legado.TiposImpuestoProducto.ToListAsync(ct),
             await legado.Exenciones.ToListAsync(ct),
             await legado.TiposImpuesto.ToListAsync(ct));

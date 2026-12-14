@@ -40,12 +40,10 @@ public static class MapeoLegado
     public static IReadOnlyList<Producto> Productos(
         IEnumerable<FilaProducto> productos,
         IEnumerable<FilaPrecio> precios,
-        IEnumerable<FilaLista> listas,
         IEnumerable<FilaTipoImpuestoProducto> tiposProducto,
         IEnumerable<FilaExencion> exenciones,
         IEnumerable<FilaTipoImpuesto> tipos)
     {
-        var conIva = listas.ToDictionary(l => l.Id, l => l.TaxIncluded);
         var preciosDe = precios.ToLookup(p => p.StockId, StringComparer.OrdinalIgnoreCase);
         var marcados = tiposProducto.Where(t => t.Exempt).Select(t => t.Id).ToHashSet();
         var exceptuados = exenciones.Select(e => (e.ItemTaxTypeId, e.TaxTypeId)).ToHashSet();
@@ -61,6 +59,6 @@ public static class MapeoLegado
             p.StockId,
             Texto(p.Description),
             Tarifa(p.TaxTypeId),
-            [.. preciosDe[p.StockId].Select(x => new PrecioProducto(x.SalesTypeId, (decimal)x.Price, conIva[x.SalesTypeId]))]))];
+            [.. preciosDe[p.StockId].Select(x => new PrecioProducto(x.SalesTypeId, (decimal)x.Price))]))];
     }
 }

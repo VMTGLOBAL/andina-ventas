@@ -20,7 +20,9 @@ public class PruebasEndpoints
         new Cliente($"{i}", $"Cliente {i}", Minorista, 0.05m, Exento: i == 4, Bloqueado: i == 5))];
 
     static readonly Producto[] Diez = [.. Enumerable.Range(1, 10).Select(i =>
-        new Producto($"P-{i:00}", $"Producto {i}", 0.15m, [new PrecioProducto(1, 11.50m, true)]))];
+        new Producto($"P-{i:00}", $"Producto {i}", 0.15m, [new PrecioProducto(1, 11.50m)]))];
+
+    static readonly Producto Mon24 = new("MON-24", "Monitor", 0.15m, [new PrecioProducto(1, 218.39m)]);
 
     sealed class Doble(bool legado = true, bool nuevo = true)
         : IRepositorioClientes, IRepositorioProductos, IRepositorioListas, IComprobadorBases
@@ -35,7 +37,7 @@ public class PruebasEndpoints
             Task.FromResult<IReadOnlyList<Producto>>(Diez);
 
         Task<Producto?> IRepositorioProductos.BuscarAsync(string codigo, CancellationToken ct) =>
-            Task.FromResult(Diez.FirstOrDefault(p => p.Codigo == codigo));
+            Task.FromResult(Diez.Append(Mon24).FirstOrDefault(p => p.Codigo == codigo));
 
         public Task<ListaPrecios?> BuscarPorNombreAsync(string nombre, CancellationToken ct) =>
             Task.FromResult(new[] { Minorista, Mayorista }
@@ -96,11 +98,11 @@ public class PruebasEndpoints
         Assert.Equal(esperado, (await Api().GetAsync(ruta)).StatusCode);
 
     [Theory]
-    [InlineData("minorista", 10.00, 1.50, 11.50)]
-    [InlineData("mayorista", 9.00, 1.35, 10.35)]
-    public async Task CA05_CA06_GetPrecios_DevuelveSinIvaIvaYFinal(string lista, double sinIva, double iva, double final)
+    [InlineData("minorista", 189.90, 28.49, 218.39)]
+    [InlineData("mayorista", 196.55, 29.48, 226.03)]
+    public async Task CA16_GetPreciosDeMon24_DevuelveSinIvaIvaYFinal(string lista, double sinIva, double iva, double final)
     {
-        var precio = await Api().GetFromJsonAsync<JsonElement>($"/api/precios?producto=P-01&lista={lista}");
+        var precio = await Api().GetFromJsonAsync<JsonElement>($"/api/precios?producto=MON-24&lista={lista}");
 
         Assert.Equal((decimal)sinIva, precio.GetProperty("sinIva").GetDecimal());
         Assert.Equal((decimal)iva, precio.GetProperty("iva").GetDecimal());

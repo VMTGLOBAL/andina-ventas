@@ -115,7 +115,7 @@ public class PruebasDatos
     {
         var productos = MapeoLegado.Productos(
             [new FilaProducto { StockId = "X", Description = "Cable 2&quot; &#039;pro&#039;", TaxTypeId = 1 }],
-            [], [], [new FilaTipoImpuestoProducto { Id = 1 }], [], [new FilaTipoImpuesto { Id = 1, Rate = 15 }]);
+            [], [new FilaTipoImpuestoProducto { Id = 1 }], [], [new FilaTipoImpuesto { Id = 1, Rate = 15 }]);
 
         Assert.Equal("Cable 2\" 'pro'", Assert.Single(productos).Descripcion);
     }
@@ -155,7 +155,6 @@ public class PruebasDatos
                 new FilaProducto { StockId = "EXCEPTUADO", Description = "c", TaxTypeId = 3 },
             ],
             [new FilaPrecio { Id = 1, StockId = "GRAVADO", SalesTypeId = 1, Price = 11.5 }],
-            [new FilaLista { Id = 1, SalesType = "Minorista", TaxIncluded = true, Factor = 1 }],
             [
                 new FilaTipoImpuestoProducto { Id = 1 },
                 new FilaTipoImpuestoProducto { Id = 2, Exempt = true },
@@ -166,6 +165,6 @@ public class PruebasDatos
 
         Assert.Equal([0m, 0.15m, 0m], productos.Select(p => p.TarifaIva)); // EXCEPTUADO, GRAVADO, MARCADO
         var precio = Assert.Single(productos.Single(p => p.Codigo == "GRAVADO").Precios);
-        Assert.Equal((11.5m, true), (precio.Valor, precio.IncluyeIva));
+        Assert.Equal(11.5m, precio.Valor);
     }
 }
