@@ -3,17 +3,32 @@
     "allow": [
       "Bash(dotnet build:*)",
       "Bash(dotnet test:*)",
+      "Bash(dotnet run:*)",
+      "Bash(dotnet tool restore:*)",
+      "Bash(dotnet tool run dotnet-ef:*)",
+      "Bash(dotnet ef:*)",
       "Bash(git status:*)",
       "Bash(git diff:*)",
       "Bash(git log:*)",
+      "Bash(git add:*)",
+      "Bash(git commit:*)",
+      "Bash(git worktree:*)",
+      "Bash(git switch:*)",
       "PowerShell(dotnet build:*)",
       "PowerShell(dotnet test:*)",
+      "PowerShell(dotnet run:*)",
+      "PowerShell(dotnet tool restore:*)",
+      "PowerShell(dotnet tool run dotnet-ef:*)",
+      "PowerShell(dotnet ef:*)",
       "PowerShell(git status:*)",
       "PowerShell(git diff:*)",
       "PowerShell(git log:*)",
+      "PowerShell(git add:*)",
+      "PowerShell(git commit:*)",
+      "PowerShell(git worktree:*)",
+      "PowerShell(git switch:*)",
       "mcp__legado__execute_sql",
-      "mcp__legado__search_objects",
-      "mcp__playwright"
+      "mcp__legado__search_objects"
     ],
     "ask": [
       "Bash(git push:*)",
@@ -28,6 +43,20 @@
       "Read(//**/fa-legado-ventas/app/reporting/fonts/**)",
       "Read(//**/fa-legado-ventas/app/lang/**)",
       "Read(//**/fa-legado-ventas/db/comercial-andina.sql)"
+    ]
+  },
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "Edit|Write|MultiEdit|NotebookEdit|Bash|PowerShell",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "dotnet run .claude/hooks/GuardianLegado.cs",
+            "timeout": 60
+          }
+        ]
+      }
     ]
   },
   "worktree": {

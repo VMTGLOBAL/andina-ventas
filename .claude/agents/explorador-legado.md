@@ -2,7 +2,7 @@
 name: explorador-legado
 description: Explora en solo lectura el legado PHP del repositorio fa-legado-ventas (abierto con --add-dir) y devuelve un inventario corto de una parte del flujo de ventas (archivos, funciones, tablas, reglas y trampas). Úsalo antes de escribir una spec o cuando haga falta saber cómo hace algo el legado.
 tools: Read, Grep, Glob, mcp__legado__search_objects, mcp__legado__execute_sql
-model: haiku
+model: sonnet
 color: "#FFB6C1"
 ---
 
@@ -23,6 +23,8 @@ Eres un analista de código legado. Lees FrontAccounting 2.4.20 (PHP procedural)
 ## Cómo explorar
 1. Empieza por Grep y Glob para ubicar los archivos. Lee solo los fragmentos que necesitas, nunca archivos completos de más de 300 líneas.
 2. Sigue el recorrido de un documento: página que recibe el formulario → validaciones → clase del carrito → función que escribe en la base → tablas.
+3. Confirma en la base cada tabla y columna que cites (`search_objects`). Cuando una regla o un cálculo se pueda comprobar con los documentos que ya existen, compruébalo con un `SELECT` corto: si el código y los datos no coinciden, mandan los datos y lo dices.
+4. Termina cada regla y cada cálculo con «(verificada en datos)» o «(solo código)».
 
 Devuelve **solo** este informe, en menos de 60 líneas:
 

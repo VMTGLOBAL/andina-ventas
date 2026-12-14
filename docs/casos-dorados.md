@@ -61,7 +61,7 @@ Cada factura dorada también se imprime. En el legado, abre la factura y usa «P
 | Número | Encabezado | `0_debtor_trans.reference` (factura) |
 | Fecha | Encabezado | `0_debtor_trans.tran_date` |
 | Cliente | Bloque del destinatario | `0_debtors_master.name` |
-| Líneas: código, descripción, cantidad, precio, importe | Una fila por producto | `0_debtor_trans_details` o `0_sales_order_details` |
+| Líneas: código, descripción, cantidad, unidad, precio, descuento, importe | Una fila por producto | `0_debtor_trans_details` o `0_sales_order_details`; la unidad, `0_stock_master.units` |
 | Subtotal, IVA y total | Al pie | `ov_amount`, `0_trans_tax_details`, total |
 
 `/paridad pantallas` imprime los dos documentos de cada escenario en los dos sistemas y guarda los PDF en `paridad-resultados/impresion/` para que los compares a ojo.

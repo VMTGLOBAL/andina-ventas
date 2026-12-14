@@ -19,15 +19,20 @@ Este repositorio es el sistema nuevo.Estamos migrando esta aplicacion y creando 
 - En producción esto es un paso intermedio: dos sistemas sobre las mismas tablas quedan atados al esquema del legado, así que cuando el legado se apague los datos pasan a un modelo propio.
 
 ## Flujo que se migra
-Cotización → Pedido → Nota de entrega → Factura. Cobros quedan fuera de esta etapa.
+Acceso (login y menú por rol) → Cotización → Pedido → Nota de entrega → Factura. Cobros quedan fuera de esta etapa.
+
+Se migra por cortes. Corte 1, el flujo feliz: entrar → menú → crear pedido → entregar → facturar → imprimir, con la paridad en verde en los cuatro casos dorados. Corte 2: cotizaciones, modificar, cancelar, convertir y concurrencia. El plan y el registro de cambios del proceso están en `docs/plan-actualizado.md`.
+
+Los usuarios son los del legado: el sistema nuevo valida contra `0_users` y `0_security_roles` en solo lectura (`specs/acceso.md`).
 
 ## Cómo trabajamos (SDD)
 1. Ninguna funcionalidad se escribe sin su spec en `specs/`.
 2. Cada criterio de aceptación de la spec tiene una prueba xUnit con su número (`CA-03`).
 3. Los casos dorados de `docs/casos-dorados.md` son la prueba de equivalencia con el legado. Sus escenarios están en `tests/Andina.Ventas.Paridad/escenarios.json`.
-4. El contrato HTTP está en `docs/contrato-api.md`. El test de paridad y las pantallas lo usan tal cual.
+4. El contrato HTTP está en `docs/contrato-api.md` y es la única fuente: las specs nombran sus rutas, no las repiten. El test de paridad y las pantallas lo usan tal cual. Si una spec y el contrato se contradicen, se detiene el trabajo y se corrige la spec.
 5. Las pantallas tienen su spec, `specs/pantallas.md`, con el diseño elegido en `/design` y sus atributos `data-prueba`. Incluye la impresión del pedido y de la factura (CA-P14 a CA-P16): páginas Blazor con CSS de impresión, sin portar TCPDF.
-6. Si el legado tiene un error, la spec dice si se replica o se corrige. Nunca se decide en el código.
+6. Si el legado tiene un error, la spec dice si se replica o se corrige. Nunca se decide en el código. En esta etapa los errores de dinero se replican (decisión del 2026-12-12); lo que se corregirá después está en «Correcciones pendientes» de cada spec.
+7. Un `migrador` recibe como mucho 12 criterios por pasada. Las specs más grandes llevan la columna «Corte».
 
 ## Stack
 - .NET 10, C#, solución `Andina.Ventas.slnx` en la raíz
@@ -40,12 +45,16 @@ Cotización → Pedido → Nota de entrega → Factura. Cobros quedan fuera de e
 ## Comandos
 - Compilar: `dotnet build Andina.Ventas.slnx`
 - Probar: `dotnet test Andina.Ventas.slnx`
+- Spec de un frente: `/spec-modulo <frente>` (inventario con `explorador-legado` y spec en borrador)
+- Migrar un frente: `/migrar-frente <frente> [corte]`, con el subagente `migrador`
+- Migrar todo el corte: `/migrar-todo [corte]`: dos carriles en paralelo (API y Web), cada uno en su worktree, y al final la paridad de `pedidos`, `facturas` y `pantallas` en serie
 - Paridad: `/paridad <frente>`, que llama al subagente `verificador-paridad`. Por dentro es `dotnet test tests/Andina.Ventas.Paridad -e PARIDAD_FRENTE=<frente>`: el test levanta el API (y el front en `pantallas`) y los apaga al terminar. En `pantallas` también imprime pedido y factura en los dos sistemas y deja los PDF en `paridad-resultados/impresion/`
 - Ver la app: `dotnet run --project src/Andina.Ventas.Api --urls http://localhost:5280` y, en otra terminal, `dotnet run --project src/Andina.Ventas.Web --urls http://localhost:5290`
 
 ## Reglas de dinero
 - Montos en `decimal`, nunca `double`. Redondeo a 2 decimales con `MidpointRounding.AwayFromZero`, solo al total de cada línea y al IVA del documento.
 - IVA 15 %. Tarifa 0 % para los productos marcados exentos.
+- Las fórmulas exactas (lista con IVA incluido, lista Mayorista, cliente exento) están en «Reglas de dinero» de `specs/base-comun.md`. Replican al legado, también donde añade el redondeo del precio derivado y el del neto por línea.
 
 ## Cuidar el contexto
 - Al terminar un frente, `/clear` antes de empezar otro.

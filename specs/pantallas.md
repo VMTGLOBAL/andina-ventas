@@ -2,13 +2,16 @@
 
 Estado: Aprobada
 Fuente: menú de ventas del legado (`app/sales/`), `docs/contrato-api.md` y el design system de `src/Andina.Ventas.Web/CLAUDE.md`
+Revisión del 2026-12-12: se agregan la pantalla `/entrar`, `salir` y `usuario-actual` (sus criterios están en `specs/acceso.md`), el botón `entregar` (CA-P18) y el estado «Entregado»; CA-P17 ya tiene su ruta en el contrato.
+Revisión del 2026-12-14: la impresión replica al legado (CA-P14 y CA-P15): precio guardado, descuento, unidad y subtotal como suma de las líneas.
 
 ## Qué hace hoy el legado
 El vendedor entra a un menú con unas 40 opciones de ventas, reportes y configuración. Para facturar usa «Direct Invoice», que crea el pedido, la entrega y la factura en una sola pantalla que se recarga por AJAX cada vez que cambia una lista. Los montos salen con el formato de la configuración de la empresa. Para imprimir, los enlaces «Print This Order» y «Print Sales Invoice» llaman a `reporting/prn_redirect.php`, que arma un PDF con TCPDF (`reporting/rep109.php` para el pedido y `reporting/rep107.php` para la factura): datos de la empresa, número, fecha, cliente, una fila por producto con código, descripción, cantidad, precio e importe, y al pie subtotal, IVA y total.
 
 ## Alcance
 - Entra: página principal y las pantallas de Clientes, Productos, Pedidos (lista, nuevo, detalle e impresión) y Facturas (lista, detalle e impresión), en `src/Andina.Ventas.Web`, sobre el API de `docs/contrato-api.md`.
-- Queda fuera: entregas, cobros, reportes, usuarios y configuración.
+- Entra también: la pantalla de entrada y el menú según el rol, con los criterios de `specs/acceso.md`, y entregar un pedido desde su detalle.
+- Queda fuera: lista y detalle de entregas, cobros, reportes, administración de usuarios y configuración.
 - Este frente se migra en paralelo con pedidos y facturas: programa contra el contrato con un doble de `IApiVentas`. Las rutas reales llegan al unirse con esos frentes.
 
 ## Pantallas y atributos de prueba
@@ -16,13 +19,14 @@ Los `data-prueba` son el contrato con `tests/Andina.Ventas.Paridad`. Los montos 
 
 | Ruta | Pantalla | `data-prueba` |
 |---|---|---|
-| todas | Menú | `menu-inicio`, `menu-clientes`, `menu-productos`, `menu-pedidos`, `menu-facturas`, `lista` |
+| `/entrar` | Entrar (renderizado estático, sin `lista`) | `usuario`, `clave`, `entrar`, `error` |
+| todas menos `/entrar` y las de impresión | Menú y barra | `menu-inicio`, `menu-clientes`, `menu-productos`, `menu-pedidos`, `menu-facturas` (solo las opciones que el rol permite), `usuario-actual`, `salir`, `lista` |
 | `/` | Inicio | `indicador-pedidos-pendientes`, `indicador-facturado-hoy`, `ultima-factura` |
 | `/clientes` | Clientes | `buscar`, `tabla-clientes` |
 | `/productos` | Productos | `tabla-productos` |
 | `/pedidos` | Pedidos | `tabla-pedidos`, `nuevo-pedido` |
 | `/pedidos/nuevo` | Nuevo pedido | `cliente`, `producto`, `cantidad`, `agregar-linea`, `lineas`, `guardar-pedido`, `error` |
-| `/pedidos/{numero}` | Detalle del pedido | `numero-pedido`, `estado-pedido`, `subtotal`, `iva`, `total`, `facturar`, `imprimir`, `error` |
+| `/pedidos/{numero}` | Detalle del pedido | `numero-pedido`, `estado-pedido`, `subtotal`, `iva`, `total`, `entregar`, `facturar`, `imprimir`, `error` |
 | `/facturas` | Facturas | `tabla-facturas` |
 | `/facturas/{numero}` | Detalle de la factura | `numero-factura`, `estado-pedido`, `subtotal`, `iva`, `total`, `imprimir` |
 | `/pedidos/{numero}/imprimir` y `/facturas/{numero}/imprimir` | Documento para imprimir | `documento`, `doc-numero`, `doc-fecha`, `doc-cliente`, `doc-linea` (una por producto, con `data-codigo` y `data-cantidad`), `doc-subtotal`, `doc-iva`, `doc-total` |
@@ -34,7 +38,7 @@ Los `data-prueba` son el contrato con `tests/Andina.Ventas.Paridad`. Los montos 
 ## Criterios de aceptación
 | Código | Dado | Cuando | Entonces |
 |---|---|---|---|
-| CA-P01 | Cualquier pantalla | Se renderiza | Muestra «Comercial Andina», el menú con las cinco opciones y la actual con `aria-current="page"` |
+| CA-P01 | Cualquier pantalla con menú, con un rol que ve las cinco opciones | Se renderiza | Muestra «Comercial Andina», el menú con las cinco opciones y la actual con `aria-current="page"` |
 | CA-P02 | 3 pedidos Pendiente y 2 facturas de hoy por 34,50 y 10,00 | Se abre Inicio | Pedidos pendientes 3, facturado hoy `$ 44,50` y la última factura con su número |
 | CA-P03 | Los 8 clientes del API | Se escribe «ferre» en `buscar` | La tabla muestra solo los que tienen «ferre» en el nombre o el código, sin llamar otra vez al API; los exentos y bloqueados llevan su insignia |
 | CA-P04 | Los 10 productos del API | Se abre Productos | Cada fila muestra código, descripción, precio final de la lista Minorista y la tarifa de IVA (15 % o 0 %) |
@@ -42,17 +46,19 @@ Los `data-prueba` son el contrato con `tests/Andina.Ventas.Paridad`. Los montos 
 | CA-P06 | Un cliente bloqueado | Se abre Nuevo pedido | Aparece en `cliente` deshabilitado y con la insignia Bloqueado |
 | CA-P07 | Cliente y producto elegidos | Se agrega una línea con cantidad 0 | No se agrega y el campo cantidad muestra «La cantidad debe ser mayor que cero» |
 | CA-P08 | Un pedido con líneas | Se pulsa `guardar-pedido` | Se llama a `POST /api/pedidos` y se navega a `/pedidos/{numero}`; con 422 se queda en la pantalla y muestra el mensaje del API en `error` |
-| CA-P09 | Un pedido Pendiente | Se abre su detalle | Muestra subtotal, IVA y total con `data-valor`, y el botón `facturar`; con el pedido Facturado el botón no aparece |
+| CA-P09 | Un pedido Pendiente o Entregado | Se abre su detalle | Muestra subtotal, IVA y total con `data-valor`, y el botón `facturar`; con el pedido Facturado el botón no aparece |
 | CA-P10 | Un pedido Pendiente | Se pulsa `facturar` | Se llama a `POST /api/pedidos/{numero}/factura` y se navega a `/facturas/{numero}` con el número y el estado Facturado; con 409 muestra «El pedido ya está facturado» en `error` |
 | CA-P11 | Un monto de 1234,5 | Se muestra con `Monto` | Se ve `$ 1.234,50` y `data-valor="1234.50"` |
 | CA-P12 | Cualquier formulario | Se renderiza | Cada control tiene su `<label>` y cada botón tiene texto |
 | CA-P13 | Una pantalla recién cargada | El circuito de Blazor queda interactivo | Aparece `data-prueba="lista"`; antes no. Se prueba en la paridad con Playwright |
-| CA-P14 | Una factura emitida | Se pulsa `imprimir` en su detalle | Se abre `/facturas/{numero}/imprimir` con «Comercial Andina», número, fecha, cliente, una fila por producto (código, descripción, cantidad, precio sin IVA e importe), subtotal, IVA y total; los mismos datos que el PDF de `rep107.php` |
-| CA-P15 | Un pedido guardado | Se pulsa `imprimir` en su detalle | Se abre `/pedidos/{numero}/imprimir` con los mismos datos, titulado «Pedido»; los que trae el PDF de `rep109.php` |
+| CA-P14 | Una factura emitida | Se pulsa `imprimir` en su detalle | Se abre `/facturas/{numero}/imprimir` con «Comercial Andina», número, fecha, cliente, una fila por producto (código, descripción, cantidad, unidad, precio, descuento e importe) y al pie subtotal, IVA y total, con los valores del PDF de `rep107.php`: `precio` e `importe` en los términos de la lista y subtotal = `sumaLineas`. El descuento sale como «5,00 %» y vacío si es 0. Con `ivaIncluido`, la etiqueta del impuesto es «IVA 15 % incluido». En DOR-01: subtotal 67,32, IVA 4,08 y total 67,32 |
+| CA-P15 | Un pedido guardado | Se pulsa `imprimir` en su detalle | Se abre `/pedidos/{numero}/imprimir` con los mismos datos y reglas, titulado «Pedido»; los que trae el PDF de `rep109.php` |
 | CA-P16 | Un documento para imprimir | Se imprime (`@media print`) | Sale en una hoja A4, negro sobre blanco, sin menú ni barra superior ni botones; la página se abre y se imprime sin depender del circuito interactivo |
 
 ## Casos dorados
 Los mismos escenarios de `tests/Andina.Ventas.Paridad/escenarios.json`, ahora hechos por la pantalla: `/paridad pantallas` crea el pedido y lo factura en el navegador, y compara subtotal, IVA, total, número de factura, estado y tiempo con el legado. Después imprime el pedido y la factura en los dos sistemas: guarda los PDF en `paridad-resultados/impresion/` y revisa que el del legado y el del nuevo lleven cliente, productos y total, y la factura su número.
+
+`doc-subtotal` es `sumaLineas`, no el `subtotal` del detalle: con IVA incluido (DOR-01) son distintos. `tests/Andina.Ventas.Paridad/NuevoWeb.cs` todavía compara `doc-subtotal` con el subtotal del detalle y se ajusta a esta spec al implementar la impresión.
 
 ## Decisiones
 | Comportamiento del legado | Evidencia | Decisión | Por qué |
@@ -62,6 +68,10 @@ Los mismos escenarios de `tests/Andina.Ventas.Paridad/escenarios.json`, ahora he
 | El cliente bloqueado se puede elegir y falla al guardar | Recorrido del bloque 3 | Mostrarlo deshabilitado con su insignia (CA-P06) | El vendedor no pierde el pedido que ya escribió |
 | Textos guardados con entidades HTML | Inventario del explorador | Se muestran decodificados; Blazor codifica al renderizar | El API ya los devuelve limpios (CA-10 de la base común) |
 | Montos con el formato de la configuración | Pantallas del legado | `es-EC` con 2 decimales y `$` | Un solo formato en todo el sistema nuevo |
+| El PDF imprime el precio guardado (con IVA en Minorista) y como «Sub-total» la suma de las líneas | `app/reporting/rep107.php:185-190`, `:269-270`; `rep109.php:99-106`, `:138-139` | Replicar (CA-P14, CA-P15). El detalle en pantalla sigue mostrando `subtotal = total − IVA` | El cliente recibe el mismo documento en los dos sistemas |
+| Con IVA 0 el PDF omite la línea del impuesto | `app/reporting/rep107.php:283-284`; `rep109.php:160-161` | No replicar: `doc-iva` sale siempre | El test de paridad lee ese valor |
+| El PDF trae además datos de la empresa y del cliente, comentarios y el total en letras; el pedido sin IVA incluido repite el subtotal | `app/reporting/rep107.php`, `rep109.php:149-153` | Fuera de alcance | No son datos de las líneas ni de los totales |
+| Con la preferencia `alternative_tax_include_on_docs` el PDF agrega «Total sin IVA» | `app/reporting/rep107.php:292-308` | No replicar: la preferencia está en 0 | Verificado en `0_sys_prefs` el 2026-12-14 |
 | Impresión con PDF armado en el servidor con TCPDF | `reporting/rep107.php`, `rep109.php` y `reporting/includes/pdf_report.inc` | Una página Blazor con CSS de impresión; el PDF lo hace el navegador («Guardar como PDF») | No se porta TCPDF ni se agrega una librería de PDF; el contenido se prueba con Playwright igual que las pantallas |
 
 ## Diseño elegido
@@ -131,9 +141,9 @@ Barra superior con «Comercial Andina» y el nombre de la pantalla. Menú latera
 - Estado vacío: no aplica.
 
 ### Impresión del pedido y de la factura
-- Distribución: una hoja A4. Empresa y título con número; cliente y fecha; líneas (código, descripción, cantidad, precio sin IVA, importe); totales abajo a la derecha.
+- Distribución: una hoja A4. Empresa y título con número; cliente y fecha; líneas (código, descripción, cantidad, unidad, precio, descuento, importe); totales abajo a la derecha.
 - Componentes: `Tarjeta`, `Tabla`, `Monto`.
-- Títulos: «Comercial Andina», «Pedido {número}» o «Factura {número}», «Cliente», «Fecha», «Subtotal», «IVA 15 %», «Total».
+- Títulos: «Comercial Andina», «Pedido {número}» o «Factura {número}», «Cliente», «Fecha», «Subtotal», «IVA 15 %» o «IVA 15 % incluido», «Total».
 - Botones: «Imprimir», solo en pantalla (lo pide el design system; el lienzo no lo dibuja).
 - Estado vacío: no aplica.
 
@@ -159,4 +169,11 @@ Además, dos cosas se apartan del design system: el menú pasa arriba cerca de l
 |---|---|---|---|
 | CA-P17 | Un cliente y líneas en «Nuevo pedido» | Se agrega o quita una línea, o se cambia el cliente | Se ven precio, importe, subtotal, IVA y total calculados por el API, sin guardar nada |
 
-Necesita un endpoint que todavía no está en el contrato. Propuesta: `POST /api/pedidos/calcular`, con la misma entrada que `POST /api/pedidos`, que devuelve las líneas con `precio` e `importe` y los totales. El front no calcula precios ni IVA.
+Usa `POST /api/pedidos/calcular` de `docs/contrato-api.md` (CA-33 de `specs/pedidos.md`). El front no calcula precios ni IVA.
+
+### Entregar desde el detalle
+| Código | Dado | Cuando | Entonces |
+|---|---|---|---|
+| CA-P18 | Un pedido Pendiente | Se pulsa `entregar` | Se llama a `POST /api/pedidos/{numero}/entrega` y `estado-pedido` pasa a «Entregado»; el botón `entregar` deja de verse y `facturar` sigue; con 409 muestra el mensaje del API en `error` |
+
+El lienzo no dibuja este botón: es un `Boton` secundario con el texto «Entregar», junto a «Imprimir», y la `Insignia` «Entregado» usa el par de tokens `--info`. Entregar es opcional: `facturar` funciona también con el pedido Pendiente, porque el API crea la entrega (`specs/facturas.md`).
