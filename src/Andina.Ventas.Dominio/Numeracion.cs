@@ -21,6 +21,7 @@ public sealed partial record FormatoNumero(string Antes, int Ancho, string Despu
     public static string PorDefecto(TipoDocumento tipo) => tipo switch
     {
         TipoDocumento.Factura => "001-001-{000000001}",
+        TipoDocumento.NotaEntrega => "NE-{000001}", // CA-25
         TipoDocumento.Pedido => "PED-{00001}",
         TipoDocumento.Cotizacion => "COT-{00001}",
         _ => "{00001}",

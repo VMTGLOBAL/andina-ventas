@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Net;
 using Andina.Ventas.Dominio;
 
@@ -8,6 +9,17 @@ public static class MapeoLegado
 {
     // CA-10: el legado guarda los textos con entidades HTML.
     static string Texto(string guardado) => WebUtility.HtmlDecode(guardado);
+
+    public static Usuario Usuario(FilaUsuario fila) =>
+        new(Texto(fila.UserId), Texto(fila.RealName), fila.Password, fila.RoleId, fila.Inactive);
+
+    public static Rol Rol(FilaRol fila) =>
+        new(fila.Id, Texto(fila.Role), fila.Inactive, Codigos(fila.Sections), Codigos(fila.Areas));
+
+    static HashSet<int> Codigos(string? lista) => (lista ?? "")
+        .Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+        .Select(c => int.TryParse(c, NumberStyles.None, CultureInfo.InvariantCulture, out var codigo) ? codigo : 0)
+        .ToHashSet();
 
     public static ListaPrecios Lista(FilaLista fila) =>
         new(fila.Id, Texto(fila.SalesType), fila.TaxIncluded, (decimal)fila.Factor);
@@ -24,28 +36,28 @@ public static class MapeoLegado
         var bloqueados = estados.Where(e => e.DissallowInvoices).Select(e => e.Id).ToHashSet();
         var gravados = tipos.Where(t => t.Rate > 0).Select(t => t.Id).ToHashSet();
         var gruposGravados = grupos.Where(g => gravados.Contains(g.TaxTypeId)).Select(g => g.TaxGroupId).ToHashSet();
-        // El grupo de impuesto del cliente es el de su primera sucursal.
-        var grupoDe = sucursales.GroupBy(s => s.DebtorNo)
-            .ToDictionary(g => g.Key, g => g.MinBy(s => s.BranchCode)!.TaxGroupId);
+        // CA-24: las sucursales y los clientes inactivos no existen para la venta.
+        var sucursalesDe = sucursales.Where(s => !s.Inactive).OrderBy(s => s.BranchCode).ToLookup(
+            s => s.DebtorNo,
+            s => new Sucursal(s.BranchCode.ToString(), Texto(s.BranchRef),
+                Exenta: !gruposGravados.Contains(s.TaxGroupId))); // CA-04 y CA-23
 
-        return [.. clientes.OrderBy(c => c.DebtorNo).Select(c => new Cliente(
+        return [.. clientes.Where(c => !c.Inactive).OrderBy(c => c.DebtorNo).Select(c => new Cliente(
             c.DebtorNo.ToString(),
             Texto(c.Name),
             porLista[c.SalesType],
             (decimal)c.Discount,
-            Exento: grupoDe.TryGetValue(c.DebtorNo, out var grupo) && !gruposGravados.Contains(grupo), // CA-04
-            Bloqueado: bloqueados.Contains(c.CreditStatus)))]; // CA-08
+            Bloqueado: bloqueados.Contains(c.CreditStatus), // CA-08
+            [.. sucursalesDe[c.DebtorNo]]))];
     }
 
     public static IReadOnlyList<Producto> Productos(
         IEnumerable<FilaProducto> productos,
         IEnumerable<FilaPrecio> precios,
-        IEnumerable<FilaLista> listas,
         IEnumerable<FilaTipoImpuestoProducto> tiposProducto,
         IEnumerable<FilaExencion> exenciones,
         IEnumerable<FilaTipoImpuesto> tipos)
     {
-        var conIva = listas.ToDictionary(l => l.Id, l => l.TaxIncluded);
         var preciosDe = precios.ToLookup(p => p.StockId, StringComparer.OrdinalIgnoreCase);
         var marcados = tiposProducto.Where(t => t.Exempt).Select(t => t.Id).ToHashSet();
         var exceptuados = exenciones.Select(e => (e.ItemTaxTypeId, e.TaxTypeId)).ToHashSet();
@@ -57,10 +69,14 @@ public static class MapeoLegado
             : (decimal)impuestos.Where(t => !exceptuados.Contains((tipoProducto, t.Id)))
                 .Select(t => t.Rate).DefaultIfEmpty(0).Max() / 100m;
 
-        return [.. productos.OrderBy(p => p.StockId, StringComparer.Ordinal).Select(p => new Producto(
+        // CA-24: fuera los inactivos, los no_sale y los activos fijos (mb_flag F).
+        var vendibles = productos.Where(p => !p.Inactive && !p.NoSale && p.MbFlag != "F");
+
+        return [.. vendibles.OrderBy(p => p.StockId, StringComparer.Ordinal).Select(p => new Producto(
             p.StockId,
             Texto(p.Description),
+            Texto(p.Units),
             Tarifa(p.TaxTypeId),
-            [.. preciosDe[p.StockId].Select(x => new PrecioProducto(x.SalesTypeId, (decimal)x.Price, conIva[x.SalesTypeId]))]))];
+            [.. preciosDe[p.StockId].Select(x => new PrecioProducto(x.SalesTypeId, (decimal)x.Price))]))];
     }
 }
