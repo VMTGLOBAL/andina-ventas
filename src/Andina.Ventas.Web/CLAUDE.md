@@ -52,7 +52,7 @@ Ningún color, tamaño o sombra se escribe fuera de estos tokens.
 
 ## Impresión (pedido y factura)
 - Las páginas `/pedidos/{numero}/imprimir` y `/facturas/{numero}/imprimir` usan un layout propio, sin menú ni barra superior, con renderizado estático (sin `@rendermode`): se abren y se imprimen sin esperar al circuito.
-- Documento en una `Tarjeta` de 800px de ancho máximo: arriba «Comercial Andina», el título («Factura» o «Pedido») y el número en `--t-xl`; luego fecha y cliente; la tabla de líneas con código, descripción, cantidad, precio sin IVA e importe; al pie subtotal, IVA y total con `Monto`.
+- Documento en una `Tarjeta` de 800px de ancho máximo: arriba «Comercial Andina», el título («Factura» o «Pedido») y el número en `--t-xl`; luego fecha y cliente; la tabla de líneas con código, descripción, cantidad, unidad, precio, descuento e importe; al pie subtotal, IVA («IVA 15 % incluido» si los precios lo traen) y total con `Monto`. Los valores replican el PDF del legado (CA-P14 de `specs/pantallas.md`).
 - `@media print`: hoja A4 con márgenes de 15mm, negro sobre blanco, sin sombras ni fondos, sin botones; la tabla no se corta dentro de una fila (`break-inside: avoid`).
 - En pantalla, un botón «Imprimir» que llama a `window.print()` con un módulo JS de una línea en `wwwroot/`.
 

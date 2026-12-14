@@ -1,0 +1,21 @@
+<nav class="menu" aria-label="Menú principal">
+    <ul>
+        @foreach (var opcion in OpcionMenu.Todas)
+        {
+            if (Permitidas is null || Permitidas.Contains(opcion.Clave))
+            {
+                <li>
+                    <a href="@($"/{opcion.Ruta}")" data-prueba="menu-@opcion.Clave"
+                       aria-current="@(opcion.Clave == Actual ? "page" : null)">@opcion.Texto</a>
+                </li>
+            }
+        }
+    </ul>
+</nav>
+
+@code {
+    /// Claves que el rol puede ver; sin lista, las cinco.
+    [Parameter] public IReadOnlyList<string>? Permitidas { get; set; }
+
+    [Parameter] public string? Actual { get; set; }
+}

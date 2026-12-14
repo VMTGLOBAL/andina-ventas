@@ -1,0 +1,48 @@
+.columnas {
+    display: grid;
+    grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
+    gap: var(--esp-4);
+    align-items: start;
+}
+
+.agregar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-start;
+    gap: var(--esp-3);
+    margin-bottom: var(--esp-4);
+}
+
+.producto {
+    flex: 1;
+    min-width: 50%;
+}
+
+.cantidad {
+    flex: 0 1 20%;
+}
+
+/* Alinea el botón con los controles, por debajo de sus etiquetas. */
+.boton-agregar {
+    margin-top: var(--esp-5);
+}
+
+.condiciones {
+    margin-top: var(--esp-4);
+}
+
+.guardar {
+    display: flex;
+    justify-content: flex-end;
+    margin-top: var(--esp-5);
+}
+
+@media (max-width: 900px) {
+    .columnas {
+        grid-template-columns: minmax(0, 1fr);
+    }
+
+    .cantidad {
+        flex: 1;
+    }
+}

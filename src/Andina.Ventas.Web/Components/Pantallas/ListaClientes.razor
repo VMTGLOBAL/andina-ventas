@@ -1,0 +1,95 @@
+@page "/clientes"
+@rendermode @(new InteractiveServerRenderMode(prerender: false))
+@using System.Globalization
+@inject IApiVentas Api
+
+<div class="titulo-pantalla">
+    <h1>Clientes</h1>
+</div>
+
+<Aviso Mensaje="@error" />
+
+<Tarjeta>
+    <div class="buscador">
+        <Campo Id="buscar" Etiqueta="Buscar por nombre o código">
+            <input type="search" autocomplete="off" data-prueba="buscar" @attributes="context"
+                   value="@busqueda" @oninput="e => busqueda = e.Value?.ToString() ?? string.Empty" />
+        </Campo>
+    </div>
+
+    @if (clientes is null)
+    {
+        @if (!cargada)
+        {
+            <p>Cargando…</p>
+        }
+    }
+    else
+    {
+        var filas = Filtrados;
+        @if (filas.Count == 0)
+        {
+            <EstadoVacio>Ningún cliente coincide con la búsqueda. Borra el texto para verlos todos.</EstadoVacio>
+        }
+        else
+        {
+            <Tabla Filas="filas" data-prueba="tabla-clientes">
+                <Encabezado>
+                    <th scope="col">Código</th>
+                    <th scope="col">Nombre</th>
+                    <th scope="col">Lista</th>
+                    <th scope="col" class="num">Descuento</th>
+                    <th scope="col">Estado</th>
+                </Encabezado>
+                <Fila Context="cliente">
+                    <td>@cliente.Codigo</td>
+                    <td>@cliente.Nombre</td>
+                    <td>@cliente.Lista</td>
+                    <td class="num">@Formato.Porcentaje(cliente.Descuento)</td>
+                    <td>
+                        @if (cliente.Exento)
+                        {
+                            <Insignia Texto="Exento" />
+                        }
+                        @if (cliente.Bloqueado)
+                        {
+                            <Insignia Texto="Bloqueado" />
+                        }
+                    </td>
+                </Fila>
+            </Tabla>
+        }
+    }
+</Tarjeta>
+
+<MarcaLista Cargada="cargada" />
+
+@code {
+    static readonly CompareInfo Comparacion = CultureInfo.GetCultureInfo("es-EC").CompareInfo;
+
+    IReadOnlyList<ClienteApi>? clientes;
+    string busqueda = "";
+    string? error;
+    bool cargada;
+
+    protected override async Task OnInitializedAsync()
+    {
+        var respuesta = await Api.ClientesAsync();
+        clientes = respuesta.Valor;
+        error = respuesta.Error;
+        cargada = true;
+    }
+
+    // CA-P03: filtra lo ya cargado, sin distinguir mayúsculas ni tildes.
+    IReadOnlyList<ClienteApi> Filtrados
+    {
+        get
+        {
+            var texto = busqueda.Trim();
+            return clientes!.Where(c => texto.Length == 0 || Contiene(c.Nombre, texto) || Contiene(c.Codigo, texto)).ToList();
+        }
+    }
+
+    static bool Contiene(string donde, string que) =>
+        Comparacion.IndexOf(donde, que, CompareOptions.IgnoreCase | CompareOptions.IgnoreNonSpace) >= 0;
+}

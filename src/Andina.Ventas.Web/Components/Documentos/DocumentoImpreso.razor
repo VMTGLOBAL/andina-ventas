@@ -1,0 +1,35 @@
+@* CA-P14 y CA-P15: la misma hoja para el pedido y la factura, con los valores del PDF del legado. *@
+<div class="no-imprimir acciones">
+    <Boton Variante="VarianteBoton.Secundario" data-imprimir="true">Imprimir</Boton>
+</div>
+
+<Tarjeta data-prueba="documento">
+    <p class="empresa">Comercial Andina</p>
+    <h1>@Titulo <span data-prueba="doc-numero">@Numero</span></h1>
+
+    <dl class="cabecera">
+        <dt>Fecha</dt>
+        <dd data-prueba="doc-fecha">@Formato.Fecha(Fecha)</dd>
+        <dt>Cliente</dt>
+        <dd data-prueba="doc-cliente">@Cliente</dd>
+    </dl>
+
+    <TablaLineas Lineas="Lineas" Impresa="true" />
+
+    <Totales Prefijo="doc-" Subtotal="SumaLineas" Iva="Iva" Total="Total"
+             EtiquetaIva="@(IvaIncluido ? "IVA 15 % incluido" : "IVA 15 %")" />
+</Tarjeta>
+
+@code {
+    [Parameter, EditorRequired] public string Titulo { get; set; } = "";
+    [Parameter, EditorRequired] public string Numero { get; set; } = "";
+    [Parameter, EditorRequired] public DateOnly Fecha { get; set; }
+    [Parameter, EditorRequired] public string Cliente { get; set; } = "";
+    [Parameter, EditorRequired] public IReadOnlyList<LineaApi> Lineas { get; set; } = [];
+
+    /// El «Subtotal» de la hoja es la suma de las líneas, no total − IVA.
+    [Parameter, EditorRequired] public decimal SumaLineas { get; set; }
+    [Parameter, EditorRequired] public decimal Iva { get; set; }
+    [Parameter, EditorRequired] public decimal Total { get; set; }
+    [Parameter, EditorRequired] public bool IvaIncluido { get; set; }
+}

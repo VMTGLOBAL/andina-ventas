@@ -1,0 +1,12 @@
+.indicadores {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: var(--esp-4);
+    margin-bottom: var(--esp-5);
+}
+
+@media (max-width: 900px) {
+    .indicadores {
+        grid-template-columns: minmax(0, 1fr);
+    }
+}

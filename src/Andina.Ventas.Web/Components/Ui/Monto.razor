@@ -1,0 +1,8 @@
+@* CA-P11 *@
+<span class="monto" data-valor="@Formato.Invariante(Valor)" @attributes="Atributos">@Formato.Monto(Valor)</span>
+
+@code {
+    [Parameter, EditorRequired] public decimal Valor { get; set; }
+
+    [Parameter(CaptureUnmatchedValues = true)] public Dictionary<string, object>? Atributos { get; set; }
+}

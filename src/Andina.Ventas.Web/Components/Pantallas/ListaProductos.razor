@@ -1,0 +1,70 @@
+@page "/productos"
+@rendermode @(new InteractiveServerRenderMode(prerender: false))
+@inject IApiVentas Api
+
+<div class="titulo-pantalla">
+    <h1>Productos</h1>
+</div>
+
+<Aviso Mensaje="@error" />
+
+<Tarjeta>
+    @if (filas is null)
+    {
+        @if (!cargada)
+        {
+            <p>Cargando…</p>
+        }
+    }
+    else
+    {
+        @* CA-P04 *@
+        <Tabla Filas="filas" data-prueba="tabla-productos">
+            <Encabezado>
+                <th scope="col">Código</th>
+                <th scope="col">Descripción</th>
+                <th scope="col" class="num">Precio final Minorista</th>
+                <th scope="col" class="num">IVA</th>
+            </Encabezado>
+            <Fila Context="fila">
+                <td>@fila.Producto.Codigo</td>
+                <td>@fila.Producto.Descripcion</td>
+                <td class="num">
+                    @if (fila.Precio.Exito)
+                    {
+                        <Monto Valor="fila.Precio.Valor.Final" />
+                    }
+                    else
+                    {
+                        @(fila.Precio.Codigo == 404 ? "Sin precio" : "—")
+                    }
+                </td>
+                <td class="num">@Formato.Porcentaje(fila.Producto.TarifaIva)</td>
+            </Fila>
+        </Tabla>
+    }
+</Tarjeta>
+
+<MarcaLista Cargada="cargada" />
+
+@code {
+    sealed record FilaProducto(ProductoApi Producto, RespuestaApi<PrecioApi> Precio);
+
+    IReadOnlyList<FilaProducto>? filas;
+    string? error;
+    bool cargada;
+
+    protected override async Task OnInitializedAsync()
+    {
+        var respuesta = await Api.ProductosAsync();
+        error = respuesta.Error;
+        if (respuesta.Exito)
+        {
+            var precios = await Task.WhenAll(respuesta.Valor.Select(p => Api.PrecioAsync(p.Codigo, "minorista")));
+            filas = respuesta.Valor.Zip(precios, (producto, precio) => new FilaProducto(producto, precio)).ToList();
+            // Un 404 es un producto sin precio; cualquier otro fallo se avisa.
+            error = precios.FirstOrDefault(p => !p.Exito && p.Codigo != 404)?.Error;
+        }
+        cargada = true;
+    }
+}

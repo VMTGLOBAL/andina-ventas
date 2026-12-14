@@ -61,6 +61,39 @@ public class PruebasNumeracion
         Assert.Equal(esperado, await servicio.SiguienteAsync(tipo));
     }
 
+    /// Cada tipo de documento con su patrón y sus referencias, como en 0_reflines.
+    sealed class LegadoPorTipo(bool conPatron) : IReferenciasLegado
+    {
+        static readonly Dictionary<TipoDocumento, (string Patron, string[] Referencias)> Datos = new()
+        {
+            [TipoDocumento.Pedido] = ("PED-{00001}", ["PED-00001", "PED-00003", "PED-00002"]),
+            [TipoDocumento.Cotizacion] = ("COT-{00001}", ["COT-00002", "COT-00001"]),
+            [TipoDocumento.NotaEntrega] = ("NE-{000001}", ["NE-000001", "NE-000002"]),
+        };
+
+        public Task<string?> PatronAsync(TipoDocumento tipo, CancellationToken ct = default) =>
+            Task.FromResult(conPatron ? Datos[tipo].Patron : null);
+
+        public Task<IReadOnlyList<string>> ReferenciasAsync(TipoDocumento tipo, CancellationToken ct = default) =>
+            Task.FromResult<IReadOnlyList<string>>(Datos[tipo].Referencias);
+    }
+
+    // Sin patrón en 0_reflines se usa el mismo formato del legado.
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task CA25_SiguienteNumeroDeCadaTipo(bool conPatron)
+    {
+        var legado = new LegadoPorTipo(conPatron);
+
+        Task<string> Siguiente(TipoDocumento tipo) =>
+            new ServicioNumeracion(legado, new ContadorDoble()).SiguienteAsync(tipo);
+
+        Assert.Equal("PED-00004", await Siguiente(TipoDocumento.Pedido));
+        Assert.Equal("COT-00003", await Siguiente(TipoDocumento.Cotizacion));
+        Assert.Equal("NE-000003", await Siguiente(TipoDocumento.NotaEntrega));
+    }
+
     [Fact]
     public async Task CA07_ReferenciasConOtroFormato_NoCuentan()
     {

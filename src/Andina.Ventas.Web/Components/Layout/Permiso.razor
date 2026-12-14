@@ -1,0 +1,26 @@
+@using Microsoft.AspNetCore.Components.Authorization
+@inject NavigationManager Navegacion
+
+@* CA-13: sin permiso la pantalla ni se crea, así que no pide nada al API. *@
+@if (permitido == true)
+{
+    @ChildContent
+}
+else if (permitido == false)
+{
+    <Aviso Mensaje="No tienes permiso para esta opción" />
+}
+
+@code {
+    [CascadingParameter] public Task<AuthenticationState>? Autenticacion { get; set; }
+    [Parameter] public RenderFragment? ChildContent { get; set; }
+
+    bool? permitido;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        var opcion = OpcionMenu.DeRuta(Navegacion.ToBaseRelativePath(Navegacion.Uri));
+        permitido = opcion is null
+            || (Autenticacion is not null && (await Autenticacion).User.Menu().Contains(opcion.Clave));
+    }
+}

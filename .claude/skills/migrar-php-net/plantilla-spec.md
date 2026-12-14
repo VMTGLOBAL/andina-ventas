@@ -11,6 +11,8 @@ Tres a cinco frases. Archivos principales con `ruta:línea`.
 - Queda fuera:
 
 ## Criterios de aceptación
+Con más de 12 criterios, agrega la columna «Corte»: el corte 1 es el flujo feliz que necesita la paridad.
+
 | Código | Dado | Cuando | Entonces |
 |---|---|---|---|
 | CA-01 | | | |
@@ -23,4 +25,4 @@ Referencias a `docs/casos-dorados.md` que este frente debe reproducir.
 |---|---|---|---|
 
 ## Contrato
-Endpoints, con método, ruta, entrada y salida.
+Solo los nombres de las rutas que implementa este frente. Entrada, salida y códigos de error van en `docs/contrato-api.md`, que es la única fuente.

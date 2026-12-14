@@ -32,7 +32,7 @@ public sealed class LegadoUi(IPage pagina, Configuracion cfg, Selectores sel)
             await ElegirAsync(s.Producto, l.Producto);
             await pagina.FillAsync(s.Cantidad, l.Cantidad.ToString(System.Globalization.CultureInfo.InvariantCulture));
             await pagina.ClickAsync(s.Agregar);
-            await pagina.WaitForLoadStateAsync(LoadState.NetworkIdle);
+            await EsperarRespuestaAsync();
         }
 
         // El tiempo del legado se mide desde «Place Invoice» hasta la página de confirmación.
@@ -50,8 +50,13 @@ public sealed class LegadoUi(IPage pagina, Configuracion cfg, Selectores sel)
     {
         // El legado recarga la pantalla por AJAX cada vez que cambia una lista.
         await pagina.SelectOptionAsync(selector, valor);
-        await pagina.WaitForLoadStateAsync(LoadState.NetworkIdle);
+        await EsperarRespuestaAsync();
     }
+
+    // El legado muestra #ajaxmark al enviar y lo oculta cuando ya repintó la pantalla. NetworkIdle no sirve:
+    // en una página ya cargada vuelve enseguida, y la respuesta tardía reponía la cantidad en 1.
+    Task EsperarRespuestaAsync() =>
+        pagina.Locator("#ajaxmark").WaitForAsync(new() { State = WaitForSelectorState.Hidden, Timeout = 15000 });
 
     async Task<Resultado> LeerFacturaAsync(long transNo, long ms)
     {

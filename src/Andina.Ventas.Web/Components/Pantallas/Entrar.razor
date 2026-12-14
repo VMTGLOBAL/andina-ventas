@@ -1,0 +1,62 @@
+@page "/entrar"
+@layout LayoutEntrar
+@attribute [AllowAnonymous]
+@* Sin @rendermode: una cookie no se puede emitir desde el circuito interactivo. *@
+@using Microsoft.AspNetCore.Authentication
+@inject IApiVentas Api
+@inject NavigationManager Navegacion
+
+<PageTitle>Entrar · Comercial Andina</PageTitle>
+
+<Tarjeta>
+    <p class="empresa">Comercial Andina</p>
+    <h1>Entrar</h1>
+
+    <Aviso Mensaje="@error" data-prueba="error" />
+
+    <form method="post" @formname="entrar" @onsubmit="EntrarAsync">
+        <AntiforgeryToken />
+        <Campo Id="usuario" Etiqueta="Usuario">
+            <input name="Datos.Usuario" value="@Datos?.Usuario" autocomplete="username" required
+                   data-prueba="usuario" @attributes="context" />
+        </Campo>
+        @* CA-12: la clave nunca se vuelve a pintar. *@
+        <Campo Id="clave" Etiqueta="Clave">
+            <input type="password" name="Datos.Clave" autocomplete="current-password" required
+                   data-prueba="clave" @attributes="context" />
+        </Campo>
+        <Boton Tipo="submit" data-prueba="entrar">Entrar</Boton>
+    </form>
+</Tarjeta>
+
+@code {
+    public sealed class Credenciales
+    {
+        public string? Usuario { get; set; }
+        public string? Clave { get; set; }
+    }
+
+    [SupplyParameterFromForm(FormName = "entrar")] public Credenciales? Datos { get; set; }
+    [SupplyParameterFromQuery(Name = "volver")] public string? Volver { get; set; }
+    [CascadingParameter] public HttpContext? Contexto { get; set; }
+
+    string? error;
+
+    async Task EntrarAsync()
+    {
+        var respuesta = await Api.IniciarSesionAsync(Datos?.Usuario ?? "", Datos?.Clave ?? "");
+        if (!respuesta.Exito)
+        {
+            error = respuesta.Error;
+            return;
+        }
+
+        // CA-11
+        await Contexto!.SignInAsync(SesionFront.CrearPrincipal(respuesta.Valor));
+        Navegacion.NavigateTo(Destino());
+    }
+
+    // CA-10: vuelve a la pantalla pedida, pero nunca fuera de esta aplicación.
+    string Destino() =>
+        Volver is ['/', ..] && !Volver.StartsWith("//") && !Volver.StartsWith("/\\") ? Volver : "/";
+}
