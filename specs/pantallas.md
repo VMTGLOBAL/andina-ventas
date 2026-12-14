@@ -58,7 +58,7 @@ Los `data-prueba` son el contrato con `tests/Andina.Ventas.Paridad`. Los montos 
 ## Casos dorados
 Los mismos escenarios de `tests/Andina.Ventas.Paridad/escenarios.json`, ahora hechos por la pantalla: `/paridad pantallas` crea el pedido y lo factura en el navegador, y compara subtotal, IVA, total, número de factura, estado y tiempo con el legado. Después imprime el pedido y la factura en los dos sistemas: guarda los PDF en `paridad-resultados/impresion/` y revisa que el del legado y el del nuevo lleven cliente, productos y total, y la factura su número.
 
-`doc-subtotal` es `sumaLineas`, no el `subtotal` del detalle: con IVA incluido (DOR-01) son distintos. `tests/Andina.Ventas.Paridad/NuevoWeb.cs` todavía compara `doc-subtotal` con el subtotal del detalle y se ajusta a esta spec al implementar la impresión.
+`doc-subtotal` es `sumaLineas`, no el `subtotal` del detalle: con IVA incluido (DOR-01) son distintos. `tests/Andina.Ventas.Paridad/NuevoWeb.cs` espera en `doc-subtotal` el total cuando `ivaIncluido`, y el subtotal cuando no.
 
 ## Decisiones
 | Comportamiento del legado | Evidencia | Decisión | Por qué |
