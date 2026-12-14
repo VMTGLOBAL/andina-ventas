@@ -9,7 +9,7 @@ namespace Andina.Ventas.Pruebas.Pedidos;
 
 /// El API en memoria con dobles de todos los puertos, con los datos de Comercial Andina.
 public sealed class DoblesVentas : IRepositorioClientes, IRepositorioProductos, IRepositorioPedidos,
-    IRepositorioEntregas, IReferenciasLegado, IContadorDocumentos
+    IRepositorioEntregas, IRepositorioFacturas, IReferenciasLegado, IContadorDocumentos
 {
     static readonly ListaPrecios Minorista = new(1, "Minorista", IncluyeIva: true, Factor: 1m);
     static readonly ListaPrecios Mayorista = new(2, "Mayorista", IncluyeIva: false, Factor: 0.9m);
@@ -50,6 +50,7 @@ public sealed class DoblesVentas : IRepositorioClientes, IRepositorioProductos, 
 
     public List<Pedido> Guardados { get; } = [];
     public List<Entrega> Entregas { get; } = [];
+    public List<Factura> Facturas { get; } = [];
     public bool FallaElProximoGuardado { get; set; }
 
     /// Último número de pedido confirmado.
@@ -57,6 +58,7 @@ public sealed class DoblesVentas : IRepositorioClientes, IRepositorioProductos, 
 
     readonly Dictionary<TipoDocumento, int> _confirmados = [], _anotados = [];
     readonly List<Entrega> _entregasAnotadas = [];
+    readonly List<(Pedido Pedido, EstadoPedido Estado)> _leidos = [];
 
     void Confirmar()
     {
@@ -64,6 +66,24 @@ public sealed class DoblesVentas : IRepositorioClientes, IRepositorioProductos, 
         _anotados.Clear();
         Entregas.AddRange(_entregasAnotadas);
         _entregasAnotadas.Clear();
+        _leidos.Clear();
+    }
+
+    // Lo que hace la transacción real cuando falla: no queda nada de lo anotado ni el cambio de estado.
+    void Deshacer()
+    {
+        _anotados.Clear();
+        _entregasAnotadas.Clear();
+        foreach (var (pedido, estado) in _leidos) pedido.Estado = estado;
+        _leidos.Clear();
+    }
+
+    void FallarSiToca()
+    {
+        if (!FallaElProximoGuardado) return;
+        FallaElProximoGuardado = false;
+        Deshacer();
+        throw new InvalidOperationException("La base no respondió");
     }
 
     Task<IReadOnlyList<Cliente>> IRepositorioClientes.TodosAsync(CancellationToken ct) =>
@@ -81,12 +101,7 @@ public sealed class DoblesVentas : IRepositorioClientes, IRepositorioProductos, 
     // Como la unidad de trabajo real: el número anotado solo queda si el pedido se guarda.
     Task IRepositorioPedidos.GuardarAsync(Pedido pedido, CancellationToken ct)
     {
-        if (FallaElProximoGuardado)
-        {
-            FallaElProximoGuardado = false;
-            throw new InvalidOperationException("La base no respondió");
-        }
-
+        FallarSiToca();
         Guardados.Add(pedido);
         Confirmar();
         return Task.CompletedTask;
@@ -95,25 +110,55 @@ public sealed class DoblesVentas : IRepositorioClientes, IRepositorioProductos, 
     Task<IReadOnlyList<Pedido>> IRepositorioPedidos.TodosAsync(CancellationToken ct) =>
         Task.FromResult<IReadOnlyList<Pedido>>(Guardados);
 
-    Task<Pedido?> IRepositorioPedidos.BuscarAsync(string numero, CancellationToken ct) =>
-        Task.FromResult(Guardados.FirstOrDefault(p => p.Numero == numero));
+    Task<Pedido?> IRepositorioPedidos.BuscarAsync(string numero, CancellationToken ct)
+    {
+        var pedido = Guardados.FirstOrDefault(p => p.Numero == numero);
+        if (pedido is not null) _leidos.Add((pedido, pedido.Estado));
+        return Task.FromResult(pedido);
+    }
 
     void IRepositorioEntregas.Agregar(Entrega entrega) => _entregasAnotadas.Add(entrega);
 
     Task IRepositorioEntregas.GuardarAsync(CancellationToken ct)
     {
+        FallarSiToca();
         Confirmar();
         return Task.CompletedTask;
     }
 
+    Task<Entrega?> IRepositorioEntregas.DelPedidoAsync(string pedido, CancellationToken ct) =>
+        Task.FromResult(Entregas.FirstOrDefault(e => e.Pedido == pedido));
+
+    Task IRepositorioFacturas.GuardarAsync(Factura factura, CancellationToken ct)
+    {
+        FallarSiToca();
+        Facturas.Add(factura);
+        Confirmar();
+        return Task.CompletedTask;
+    }
+
+    Task<IReadOnlyList<Factura>> IRepositorioFacturas.TodasAsync(CancellationToken ct) =>
+        Task.FromResult<IReadOnlyList<Factura>>(Facturas);
+
+    Task<Factura?> IRepositorioFacturas.BuscarAsync(string numero, CancellationToken ct) =>
+        Task.FromResult(Facturas.FirstOrDefault(f => f.Numero == numero));
+
     // Como en el legado: su último número de cada tipo, y las entregas y pedidos 'auto' que no cuentan.
     Task<string?> IReferenciasLegado.PatronAsync(TipoDocumento tipo, CancellationToken ct) =>
-        Task.FromResult<string?>(tipo == TipoDocumento.NotaEntrega ? "NE-{000001}" : "PED-{00001}");
+        Task.FromResult<string?>(tipo switch
+        {
+            TipoDocumento.NotaEntrega => "NE-{000001}",
+            TipoDocumento.Factura => "001-001-{000000001}",
+            _ => "PED-{00001}",
+        });
 
     Task<IReadOnlyList<string>> IReferenciasLegado.ReferenciasAsync(TipoDocumento tipo, CancellationToken ct) =>
-        Task.FromResult<IReadOnlyList<string>>(tipo == TipoDocumento.NotaEntrega
-            ? ["NE-000001", "NE-000002", "auto"]
-            : ["PED-00001", "PED-00002", "PED-00003", "auto"]);
+        Task.FromResult<IReadOnlyList<string>>(tipo switch
+        {
+            TipoDocumento.NotaEntrega => ["NE-000001", "NE-000002", "auto"],
+            TipoDocumento.Factura => ["001-001-000000001", "001-001-000000004", "001-001-000000002"],
+            _ => ["PED-00001", "PED-00002", "PED-00003", "auto"],
+        });
 
     Task<int> IContadorDocumentos.UltimoAsync(TipoDocumento tipo, CancellationToken ct) =>
         Task.FromResult(_confirmados.GetValueOrDefault(tipo));
@@ -136,6 +181,7 @@ public sealed class DoblesVentas : IRepositorioClientes, IRepositorioProductos, 
             s.AddSingleton<IRepositorioProductos>(this);
             s.AddSingleton<IRepositorioPedidos>(this);
             s.AddSingleton<IRepositorioEntregas>(this);
+            s.AddSingleton<IRepositorioFacturas>(this);
             s.AddSingleton<IReferenciasLegado>(this);
             s.AddSingleton<IContadorDocumentos>(this);
         });

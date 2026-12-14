@@ -11,4 +11,5 @@ app.UsarErrores();
 app.MapearBaseComun();
 app.MapearPedidos();
 app.MapearEntregas();
+app.MapearFacturas();
 app.Run();

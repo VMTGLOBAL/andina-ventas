@@ -33,6 +33,17 @@ public interface IRepositorioEntregas
 
     /// Confirma de una vez todo lo anotado: la entrega, el estado del pedido y su número.
     Task GuardarAsync(CancellationToken ct = default);
+
+    Task<Entrega?> DelPedidoAsync(string pedido, CancellationToken ct = default);
+}
+
+public interface IRepositorioFacturas
+{
+    /// Guarda la factura junto con lo anotado (entrega, estado del pedido y números): todo o nada.
+    Task GuardarAsync(Factura factura, CancellationToken ct = default);
+
+    Task<IReadOnlyList<Factura>> TodasAsync(CancellationToken ct = default);
+    Task<Factura?> BuscarAsync(string numero, CancellationToken ct = default);
 }
 
 /// Numeración que ya usa el legado.

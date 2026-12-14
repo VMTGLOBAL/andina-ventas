@@ -116,6 +116,24 @@ public class PruebasEntregas
         Assert.Empty(_dobles.Entregas);
     }
 
+    [Fact]
+    public async Task CA07_LaEntregaQueCreaLaFactura_EsIgualYLlevaNumero()
+    {
+        var entregado = await CrearPedido("2", ("TON-85A", 20), ("PAP-A4", 60));
+        var facturado = await CrearPedido("2", ("TON-85A", 20), ("PAP-A4", 60));
+
+        await Entregar(entregado.Numero);
+        var respuesta = await Api.PostAsync($"/api/pedidos/{facturado.Numero}/factura", null);
+
+        Assert.Equal(HttpStatusCode.Created, respuesta.StatusCode);
+        var (porEntrega, porFactura) = (_dobles.Entregas[0], _dobles.Entregas[1]);
+        Assert.Equal(("NE-000003", "NE-000004"), (porEntrega.Numero, porFactura.Numero));
+        Assert.Equal((facturado.Numero, porEntrega.Fecha, porEntrega.IvaIncluido), (porFactura.Pedido, porFactura.Fecha, porFactura.IvaIncluido));
+        Assert.Equal((porEntrega.SumaLineas, porEntrega.Subtotal, porEntrega.Iva, porEntrega.Total),
+            (porFactura.SumaLineas, porFactura.Subtotal, porFactura.Iva, porFactura.Total));
+        Assert.Equal(porEntrega.Lineas, porFactura.Lineas);
+    }
+
     // Todo va al esquema nuevo en un solo SaveChanges; el contexto del legado no interviene.
     [Fact]
     public async Task CA06_LaEntregaSoloEscribeEnElEsquemaNuevo_DeUnaVez()

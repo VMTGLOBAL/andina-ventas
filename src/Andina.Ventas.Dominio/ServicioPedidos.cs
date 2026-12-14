@@ -75,12 +75,7 @@ public sealed class ServicioPedidos(IRepositorioClientes clientes, IRepositorioP
 
     // CA-34: del más nuevo al más viejo.
     public async Task<IReadOnlyList<Pedido>> ListarAsync(CancellationToken ct = default) =>
-    [
-        .. (await pedidos.TodosAsync(ct))
-            .OrderByDescending(p => p.Fecha)
-            .ThenByDescending(p => p.Numero.Length)
-            .ThenByDescending(p => p.Numero, StringComparer.Ordinal),
-    ];
+        Orden.DelMasNuevoAlMasViejo(await pedidos.TodosAsync(ct), p => p.Fecha, p => p.Numero);
 
     // CA-34
     public async Task<Resultado<Pedido>> BuscarAsync(string numero, CancellationToken ct = default) =>

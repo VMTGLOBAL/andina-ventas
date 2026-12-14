@@ -19,6 +19,7 @@ public sealed class NuevoContext(DbContextOptions<NuevoContext> opciones) : DbCo
 
     public DbSet<Pedido> Pedidos => Set<Pedido>();
     public DbSet<Entrega> Entregas => Set<Entrega>();
+    public DbSet<Factura> Facturas => Set<Factura>();
 
     protected override void OnModelCreating(ModelBuilder modelo)
     {
@@ -64,6 +65,26 @@ public sealed class NuevoContext(DbContextOptions<NuevoContext> opciones) : DbCo
             e.Property(x => x.Iva).HasColumnName("iva").HasPrecision(18, 2);
             e.Property(x => x.Total).HasColumnName("total").HasPrecision(18, 2);
             e.OwnsMany(x => x.Lineas, l => Lineas(l, "entrega_linea", "entrega"));
+        });
+
+        modelo.Entity<Factura>(e =>
+        {
+            e.ToTable("factura").HasKey(x => x.Numero);
+            e.Property(x => x.Numero).HasColumnName("numero").HasMaxLength(40);
+            e.Property(x => x.Pedido).HasColumnName("pedido").HasMaxLength(40);
+            e.Property(x => x.Entrega).HasColumnName("entrega").HasMaxLength(40);
+            // Se factura el pedido completo: como mucho una factura por pedido y por entrega.
+            e.HasOne<Pedido>().WithOne().HasForeignKey<Factura>(x => x.Pedido).OnDelete(DeleteBehavior.Restrict);
+            e.HasOne<Entrega>().WithOne().HasForeignKey<Factura>(x => x.Entrega).OnDelete(DeleteBehavior.Restrict);
+            e.Property(x => x.Cliente).HasColumnName("cliente").HasMaxLength(20);
+            e.Property(x => x.NombreCliente).HasColumnName("nombre_cliente").HasMaxLength(200);
+            e.Property(x => x.Fecha).HasColumnName("fecha");
+            e.Property(x => x.IvaIncluido).HasColumnName("iva_incluido");
+            e.Property(x => x.SumaLineas).HasColumnName("suma_lineas").HasPrecision(18, 2);
+            e.Property(x => x.Subtotal).HasColumnName("subtotal").HasPrecision(18, 2);
+            e.Property(x => x.Iva).HasColumnName("iva").HasPrecision(18, 2);
+            e.Property(x => x.Total).HasColumnName("total").HasPrecision(18, 2);
+            e.OwnsMany(x => x.Lineas, l => Lineas(l, "factura_linea", "factura"));
         });
     }
 
@@ -118,6 +139,25 @@ public sealed class RepositorioEntregas(NuevoContext nuevo) : IRepositorioEntreg
 
     // El pedido y el contador están en el mismo contexto: se confirman en la misma transacción.
     public Task GuardarAsync(CancellationToken ct = default) => nuevo.SaveChangesAsync(ct);
+
+    public Task<Entrega?> DelPedidoAsync(string pedido, CancellationToken ct = default) =>
+        nuevo.Entregas.FirstOrDefaultAsync(e => e.Pedido == pedido, ct);
+}
+
+public sealed class RepositorioFacturas(NuevoContext nuevo) : IRepositorioFacturas
+{
+    // La entrega, el pedido y los contadores están en el mismo contexto: un SaveChanges, una transacción.
+    public async Task GuardarAsync(Factura factura, CancellationToken ct = default)
+    {
+        nuevo.Facturas.Add(factura);
+        await nuevo.SaveChangesAsync(ct);
+    }
+
+    public async Task<IReadOnlyList<Factura>> TodasAsync(CancellationToken ct = default) =>
+        await nuevo.Facturas.AsNoTracking().ToListAsync(ct);
+
+    public Task<Factura?> BuscarAsync(string numero, CancellationToken ct = default) =>
+        nuevo.Facturas.AsNoTracking().FirstOrDefaultAsync(f => f.Numero == numero, ct);
 }
 
 public sealed class ContadorDocumentos(NuevoContext nuevo) : IContadorDocumentos
