@@ -17,6 +17,12 @@ public interface IRepositorioListas
     Task<ListaPrecios?> BuscarPorNombreAsync(string nombre, CancellationToken ct = default);
 }
 
+public interface IRepositorioPedidos
+{
+    /// Guarda el pedido junto con lo anotado en la misma unidad de trabajo (su número): todo o nada.
+    Task GuardarAsync(Pedido pedido, CancellationToken ct = default);
+}
+
 /// Numeración que ya usa el legado.
 public interface IReferenciasLegado
 {

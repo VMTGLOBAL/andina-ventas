@@ -94,7 +94,7 @@ public class PruebasDatos
             .UseMySql("Server=no-existe;Database=andina_nuevo", Version)
             .Options);
 
-        Assert.Equal(["numeracion"], Tablas(contexto));
+        Assert.Equal(["numeracion", "pedido", "pedido_linea"], Tablas(contexto).Order());
         Assert.Contains(contexto.Database.GetMigrations(), m => m.EndsWith("_Inicial"));
     }
 

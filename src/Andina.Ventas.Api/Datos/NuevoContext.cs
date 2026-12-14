@@ -1,6 +1,7 @@
 using Andina.Ventas.Dominio;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Design;
+using Microsoft.EntityFrameworkCore.Metadata.Builders;
 
 namespace Andina.Ventas.Api.Datos;
 
@@ -16,13 +17,57 @@ public sealed class NuevoContext(DbContextOptions<NuevoContext> opciones) : DbCo
 {
     public DbSet<Numeracion> Numeraciones => Set<Numeracion>();
 
-    protected override void OnModelCreating(ModelBuilder modelo) => modelo.Entity<Numeracion>(e =>
+    public DbSet<Pedido> Pedidos => Set<Pedido>();
+
+    protected override void OnModelCreating(ModelBuilder modelo)
     {
-        e.ToTable("numeracion").HasKey(x => x.Tipo);
-        e.Property(x => x.Tipo).HasColumnName("tipo").ValueGeneratedNever();
-        // Si dos documentos piden número a la vez, el segundo falla al guardar en lugar de repetirlo.
-        e.Property(x => x.Ultimo).HasColumnName("ultimo").IsConcurrencyToken();
-    });
+        modelo.Entity<Numeracion>(e =>
+        {
+            e.ToTable("numeracion").HasKey(x => x.Tipo);
+            e.Property(x => x.Tipo).HasColumnName("tipo").ValueGeneratedNever();
+            // Si dos documentos piden número a la vez, el segundo falla al guardar en lugar de repetirlo.
+            e.Property(x => x.Ultimo).HasColumnName("ultimo").IsConcurrencyToken();
+        });
+
+        modelo.Entity<Pedido>(e =>
+        {
+            e.ToTable("pedido").HasKey(x => x.Numero);
+            e.Property(x => x.Numero).HasColumnName("numero").HasMaxLength(40);
+            e.Property(x => x.Cliente).HasColumnName("cliente").HasMaxLength(20);
+            e.Property(x => x.NombreCliente).HasColumnName("nombre_cliente").HasMaxLength(200);
+            e.Property(x => x.Sucursal).HasColumnName("sucursal").HasMaxLength(20);
+            e.Property(x => x.Fecha).HasColumnName("fecha");
+            e.Property(x => x.FechaEntrega).HasColumnName("fecha_entrega");
+            e.Property(x => x.Estado).HasColumnName("estado");
+            e.Property(x => x.IvaIncluido).HasColumnName("iva_incluido");
+            e.Property(x => x.Exento).HasColumnName("exento");
+            e.Property(x => x.SumaLineas).HasColumnName("suma_lineas").HasPrecision(18, 2);
+            e.Property(x => x.Subtotal).HasColumnName("subtotal").HasPrecision(18, 2);
+            e.Property(x => x.Iva).HasColumnName("iva").HasPrecision(18, 2);
+            e.Property(x => x.Total).HasColumnName("total").HasPrecision(18, 2);
+            e.Property(x => x.Version).HasColumnName("version").IsConcurrencyToken();
+            e.OwnsMany(x => x.Lineas, l => Lineas(l, "pedido_linea", "pedido"));
+        });
+    }
+
+    /// Las líneas tienen la misma forma en todos los documentos.
+    static void Lineas<TDocumento>(OwnedNavigationBuilder<TDocumento, LineaDocumento> l, string tabla, string documento)
+        where TDocumento : class
+    {
+        l.ToTable(tabla);
+        l.WithOwner().HasForeignKey("Documento");
+        l.Property<string>("Documento").HasColumnName(documento).HasMaxLength(40);
+        l.Property<int>("Id").HasColumnName("id").ValueGeneratedOnAdd();
+        l.HasKey("Id");
+        l.Property(x => x.Producto).HasColumnName("producto").HasMaxLength(20);
+        l.Property(x => x.Descripcion).HasColumnName("descripcion").HasMaxLength(200);
+        l.Property(x => x.Unidad).HasColumnName("unidad").HasMaxLength(20);
+        l.Property(x => x.Cantidad).HasColumnName("cantidad").HasPrecision(18, 4);
+        l.Property(x => x.Precio).HasColumnName("precio").HasPrecision(18, 2);
+        l.Property(x => x.Descuento).HasColumnName("descuento").HasPrecision(9, 4);
+        l.Property(x => x.TarifaIva).HasColumnName("tarifa_iva").HasPrecision(9, 4);
+        l.Property(x => x.Importe).HasColumnName("importe").HasPrecision(18, 2);
+    }
 }
 
 /// Solo para dotnet ef: arma el modelo sin conectarse.
@@ -31,6 +76,16 @@ public sealed class NuevoContextDiseno : IDesignTimeDbContextFactory<NuevoContex
     public NuevoContext CreateDbContext(string[] args) => new(new DbContextOptionsBuilder<NuevoContext>()
         .UseMySql("Server=127.0.0.1;Database=andina_nuevo", new MariaDbServerVersion(new Version(10, 4, 32)))
         .Options);
+}
+
+public sealed class RepositorioPedidos(NuevoContext nuevo) : IRepositorioPedidos
+{
+    // El contador anotado está en el mismo contexto: se confirma con el pedido, en una sola transacción.
+    public async Task GuardarAsync(Pedido pedido, CancellationToken ct = default)
+    {
+        nuevo.Pedidos.Add(pedido);
+        await nuevo.SaveChangesAsync(ct);
+    }
 }
 
 public sealed class ContadorDocumentos(NuevoContext nuevo) : IContadorDocumentos

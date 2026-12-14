@@ -36,6 +36,9 @@ public static class Registro
         servicios.AddScoped<IReferenciasLegado, ReferenciasLegado>();
         servicios.AddScoped<IContadorDocumentos, ContadorDocumentos>();
         servicios.AddScoped<ServicioNumeracion>();
+        servicios.AddScoped<IRepositorioPedidos, RepositorioPedidos>();
+        servicios.AddScoped<ServicioPedidos>();
+        servicios.AddSingleton(TimeProvider.System);
         servicios.AddSingleton<IComprobadorBases, ComprobadorBases>();
         return servicios;
     }

@@ -1,0 +1,98 @@
+using Andina.Ventas.Api.Datos;
+using Andina.Ventas.Dominio;
+using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.AspNetCore.TestHost;
+using Microsoft.Extensions.DependencyInjection;
+
+namespace Andina.Ventas.Pruebas.Pedidos;
+
+/// El API en memoria con dobles de todos los puertos, con los datos de Comercial Andina.
+public sealed class DoblesVentas : IRepositorioClientes, IRepositorioProductos, IRepositorioPedidos,
+    IReferenciasLegado, IContadorDocumentos
+{
+    static readonly ListaPrecios Minorista = new(1, "Minorista", IncluyeIva: true, Factor: 1m);
+    static readonly ListaPrecios Mayorista = new(2, "Mayorista", IncluyeIva: false, Factor: 0.9m);
+
+    static Cliente Cliente(string codigo, string nombre, ListaPrecios lista, decimal descuento = 0m,
+        bool exento = false, bool bloqueado = false) =>
+        new(codigo, nombre, lista, descuento, bloqueado, [new Sucursal(codigo, nombre, exento)]);
+
+    static Producto Producto(string codigo, decimal precio, decimal tarifa = 0.15m, string unidad = "und") =>
+        new(codigo, $"Descripción de {codigo}", unidad, tarifa, [new PrecioProducto(1, precio)]);
+
+    public List<Cliente> Clientes { get; } =
+    [
+        Cliente("1", "Ferretería El Tornillo Feliz", Mayorista),
+        Cliente("2", "Distribuidora Los Andes", Mayorista, descuento: 0.05m),
+        Cliente("3", "Hotel Mirador del Pacífico", Minorista),
+        Cliente("4", "Fundación Manos Unidas", Minorista, exento: true),
+        Cliente("7", "Constructora Volcán Alto", Mayorista, bloqueado: true),
+        Cliente("8", "María José Ñaupari", Minorista),
+    ];
+
+    public List<Producto> Productos { get; } =
+    [
+        Producto("CAB-HDMI", 7.82m),
+        Producto("LAP-14", 977.50m),
+        Producto("LIB-CONT", 18.00m, tarifa: 0m),
+        Producto("MON-24", 218.39m),
+        Producto("MOU-INAL", 14.94m),
+        Producto("PAP-A4", 5.46m, unidad: "resma"),
+        Producto("SRV-INST", 28.75m, unidad: "hr"),
+        Producto("TEC-USB", 16.68m),
+        Producto("TON-85A", 45.89m),
+    ];
+
+    public List<Pedido> Guardados { get; } = [];
+    public int UltimoNumero { get; private set; }
+
+    Task<IReadOnlyList<Cliente>> IRepositorioClientes.TodosAsync(CancellationToken ct) =>
+        Task.FromResult<IReadOnlyList<Cliente>>(Clientes);
+
+    Task<Cliente?> IRepositorioClientes.BuscarAsync(string codigo, CancellationToken ct) =>
+        Task.FromResult(Clientes.FirstOrDefault(c => c.Codigo == codigo));
+
+    Task<IReadOnlyList<Producto>> IRepositorioProductos.TodosAsync(CancellationToken ct) =>
+        Task.FromResult<IReadOnlyList<Producto>>(Productos);
+
+    Task<Producto?> IRepositorioProductos.BuscarAsync(string codigo, CancellationToken ct) =>
+        Task.FromResult(Productos.FirstOrDefault(p => p.Codigo == codigo));
+
+    Task IRepositorioPedidos.GuardarAsync(Pedido pedido, CancellationToken ct)
+    {
+        Guardados.Add(pedido);
+        return Task.CompletedTask;
+    }
+
+    Task<string?> IReferenciasLegado.PatronAsync(TipoDocumento tipo, CancellationToken ct) =>
+        Task.FromResult<string?>("PED-{00001}");
+
+    Task<IReadOnlyList<string>> IReferenciasLegado.ReferenciasAsync(TipoDocumento tipo, CancellationToken ct) =>
+        Task.FromResult<IReadOnlyList<string>>(["PED-00001", "PED-00002", "PED-00003", "auto"]);
+
+    Task<int> IContadorDocumentos.UltimoAsync(TipoDocumento tipo, CancellationToken ct) =>
+        Task.FromResult(UltimoNumero);
+
+    Task IContadorDocumentos.AnotarAsync(TipoDocumento tipo, int numero, CancellationToken ct)
+    {
+        UltimoNumero = numero;
+        return Task.CompletedTask;
+    }
+
+    public HttpClient Api() => new WebApplicationFactory<LegadoContext>().WithWebHostBuilder(b =>
+    {
+        b.UseSetting("Nuevo:Migrar", "false");
+        // Si faltara un doble, la prueba falla en lugar de llegar a una base real.
+        b.UseSetting("ConnectionStrings:Legado", "Server=127.0.0.1;Port=1;Database=fa_legado;Connection Timeout=2");
+        b.UseSetting("ConnectionStrings:Nuevo", "Server=127.0.0.1;Port=1;Database=andina_nuevo;Connection Timeout=2");
+        b.ConfigureTestServices(s =>
+        {
+            s.AddSingleton<IRepositorioClientes>(this);
+            s.AddSingleton<IRepositorioProductos>(this);
+            s.AddSingleton<IRepositorioPedidos>(this);
+            s.AddSingleton<IReferenciasLegado>(this);
+            s.AddSingleton<IContadorDocumentos>(this);
+        });
+    }).CreateClient();
+}

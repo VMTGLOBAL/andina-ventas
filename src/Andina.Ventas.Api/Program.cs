@@ -9,4 +9,5 @@ var app = builder.Build();
 await app.MigrarNuevoAsync();
 app.UsarErrores();
 app.MapearBaseComun();
+app.MapearPedidos();
 app.Run();
