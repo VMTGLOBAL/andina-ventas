@@ -77,6 +77,18 @@ public static class MapeoLegado
             Texto(p.Description),
             Texto(p.Units),
             Tarifa(p.TaxTypeId),
-            [.. preciosDe[p.StockId].Select(x => new PrecioProducto(x.SalesTypeId, (decimal)x.Price))]))];
+            [.. preciosDe[p.StockId].Select(x => new PrecioProducto(x.SalesTypeId, (decimal)x.Price))],
+            DeInventario: p.MbFlag != "D"))]; // CA-37
+    }
+
+    // CA-37 y CA-38
+    public static PreferenciasVenta Preferencias(IEnumerable<FilaPreferencia> filas)
+    {
+        var valores = filas.ToDictionary(f => f.Name, f => f.Value);
+        int Numero(string nombre) => int.TryParse(valores.GetValueOrDefault(nombre), NumberStyles.Integer,
+            CultureInfo.InvariantCulture, out var valor) ? valor : 0;
+
+        return new(PreciosNegativos: Numero("allow_negative_prices") != 0,
+            DiasEntrega: Numero("default_delivery_required"));
     }
 }

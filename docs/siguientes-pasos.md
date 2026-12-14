@@ -139,7 +139,7 @@ Para ver el navegador mientras corre una paridad: `dotnet test tests/Andina.Vent
 - ¿Qué habrían tardado en detectar sin la paridad como juez?
 - El sistema nuevo replica que se cobre de más a mayoristas y exentos. ¿Cuándo y quién decide corregirlo?
 - Inicio muestra datos de facturas a quien no tiene esa opción en el menú. ¿Es un error?
-- El diseño pide «Entrega» y «Precios» en los detalles y el API no los devuelve. ¿Se cambia el contrato o la spec?
+- El diseño pedía «Entrega» y «Precios» en los detalles y el API no los devolvía. Se amplió el contrato (`ivaIncluido` y `fechaEntrega`). ¿Habrían cambiado el contrato o la spec?
 - ¿Qué revisarían ustedes antes de confiar en una unión de dos carriles?
 
 ## Después del corte 1

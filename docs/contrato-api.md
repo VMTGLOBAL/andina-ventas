@@ -47,7 +47,7 @@ Las listas de clientes y productos no traen los inactivos (ni los productos `no_
 { "cliente": "3", "lineas": [ { "producto": "ACE-001", "cantidad": 3 } ] }
 ```
 
-Opcionales: `sucursal` (si no viene, la sucursal por defecto del cliente), `fechaEntrega`, y `precio` y `descuento` por línea (si no vienen, el precio de la lista del cliente y su descuento). El `precio` va en los términos de la lista del cliente: con IVA si la lista lo incluye.
+Opcionales: `sucursal` (si no viene, la sucursal por defecto del cliente), `fechaEntrega` (si no viene, la fecha del pedido más los días de entrega del legado), y `precio` y `descuento` por línea (si no vienen, el precio de la lista del cliente y su descuento). El `precio` va en los términos de la lista del cliente: con IVA si la lista lo incluye.
 
 201:
 
@@ -55,7 +55,7 @@ Opcionales: `sucursal` (si no viene, la sucursal por defecto del cliente), `fech
 { "numero": "PED-00004", "estado": "Pendiente", "subtotal": 30.00, "iva": 4.50, "total": 34.50, "avisos": [] }
 ```
 
-422 si el cliente está bloqueado o un producto no existe: `{ "error": "El cliente está bloqueado" }`.
+422 si el cliente está bloqueado, un producto no existe o el precio de un artículo de inventario es menor que 0: `{ "error": "El cliente está bloqueado" }`.
 La lista de precios es la del cliente en el legado.
 
 `POST /api/pedidos/calcular` recibe lo mismo que `POST /api/pedidos`, no guarda nada y responde 200:
@@ -73,7 +73,7 @@ Consultas del mismo frente, para las pantallas:
 | Método | Ruta | Respuesta |
 |---|---|---|
 | GET | `/api/pedidos` | `[ { "numero": "PED-00004", "cliente": "3", "nombreCliente": "Ferretería & Pinturas", "fecha": "2026-12-12", "estado": "Pendiente", "total": 34.50 } ]`, del más nuevo al más viejo |
-| GET | `/api/pedidos/{numero}` | Lo mismo, más `lineas` (`producto`, `descripcion`, `unidad`, `cantidad`, `precio`, `descuento`, `importe`), `subtotal`, `iva`, `ivaIncluido`, `sumaLineas` y `version`; 404 si no existe |
+| GET | `/api/pedidos/{numero}` | Lo mismo, más `lineas` (`producto`, `descripcion`, `unidad`, `cantidad`, `precio`, `descuento`, `importe`), `subtotal`, `iva`, `ivaIncluido`, `sumaLineas`, `version` y `fechaEntrega` (`null` en un pedido guardado sin ella); 404 si no existe |
 
 `estado` del pedido: `Pendiente`, `Entregado` o `Facturado`.
 

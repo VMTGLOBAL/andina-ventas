@@ -4,6 +4,7 @@ Estado: Aprobada
 Fuente: menú de ventas del legado (`app/sales/`), `docs/contrato-api.md` y el design system de `src/Andina.Ventas.Web/CLAUDE.md`
 Revisión del 2026-12-12: se agregan la pantalla `/entrar`, `salir` y `usuario-actual` (sus criterios están en `specs/acceso.md`), el botón `entregar` (CA-P18) y el estado «Entregado»; CA-P17 ya tiene su ruta en el contrato.
 Revisión del 2026-12-14: la impresión replica al legado (CA-P14 y CA-P15): precio guardado, descuento, unidad y subtotal como suma de las líneas.
+Segunda revisión del 2026-12-14: el detalle del pedido muestra la fecha de entrega (CA-P19).
 
 ## Qué hace hoy el legado
 El vendedor entra a un menú con unas 40 opciones de ventas, reportes y configuración. Para facturar usa «Direct Invoice», que crea el pedido, la entrega y la factura en una sola pantalla que se recarga por AJAX cada vez que cambia una lista. Los montos salen con el formato de la configuración de la empresa. Para imprimir, los enlaces «Print This Order» y «Print Sales Invoice» llaman a `reporting/prn_redirect.php`, que arma un PDF con TCPDF (`reporting/rep109.php` para el pedido y `reporting/rep107.php` para la factura): datos de la empresa, número, fecha, cliente, una fila por producto con código, descripción, cantidad, precio e importe, y al pie subtotal, IVA y total.
@@ -177,3 +178,8 @@ Usa `POST /api/pedidos/calcular` de `docs/contrato-api.md` (CA-33 de `specs/pedi
 | CA-P18 | Un pedido Pendiente | Se pulsa `entregar` | Se llama a `POST /api/pedidos/{numero}/entrega` y `estado-pedido` pasa a «Entregado»; el botón `entregar` deja de verse y `facturar` sigue; con 409 muestra el mensaje del API en `error` |
 
 El lienzo no dibuja este botón: es un `Boton` secundario con el texto «Entregar», junto a «Imprimir», y la `Insignia` «Entregado» usa el par de tokens `--info`. Entregar es opcional: `facturar` funciona también con el pedido Pendiente, porque el API crea la entrega (`specs/facturas.md`).
+
+### Fecha de entrega
+| Código | Dado | Cuando | Entonces |
+|---|---|---|---|
+| CA-P19 | Un pedido con `fechaEntrega` | Se abre su detalle | Entre «Fecha» y «Precios» muestra «Entrega» con la fecha en `dd/MM/yyyy`; si viene `null`, muestra «—» |

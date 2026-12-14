@@ -42,6 +42,23 @@ public class PruebasDetallePedido : ContextoPantalla
         Assert.Contains("IVA incluido", cut.Find(".datos").TextContent);
     }
 
+    [Theory]
+    [InlineData("2026-12-15", "15/12/2026")]
+    [InlineData(null, "—")]
+    public void CAP19_MuestraLaFechaDeEntregaEntreFechaYPrecios(string? entrega, string texto)
+    {
+        ConPedido("Pendiente");
+        Api.DetallesPedido[0] = Api.DetallesPedido[0] with
+        {
+            FechaEntrega = entrega is null ? null : DateOnly.Parse(entrega, System.Globalization.CultureInfo.InvariantCulture),
+        };
+
+        var cut = Abrir();
+
+        Assert.Equal(["Cliente", "Fecha", "Entrega", "Precios"], cut.FindAll(".datos dt").Select(d => d.TextContent));
+        Assert.Equal(texto, cut.FindAll(".datos dd")[2].TextContent.Trim());
+    }
+
     [Fact]
     public void CAP09_FacturadoNoMuestraElBotonFacturar()
     {

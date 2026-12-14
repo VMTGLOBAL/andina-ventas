@@ -53,6 +53,14 @@ public interface IRepositorioUsuarios
     Task<Rol?> RolAsync(int id, CancellationToken ct = default);
 }
 
+/// Preferencias de venta que fija la empresa en el legado (sys_prefs).
+public sealed record PreferenciasVenta(bool PreciosNegativos, int DiasEntrega);
+
+public interface IPreferenciasLegado
+{
+    Task<PreferenciasVenta> LeerAsync(CancellationToken ct = default);
+}
+
 /// Numeración que ya usa el legado.
 public interface IReferenciasLegado
 {

@@ -35,6 +35,12 @@ public sealed class FilaEstadoCredito
     public bool DissallowInvoices { get; set; }
 }
 
+public sealed class FilaPreferencia
+{
+    public string Name { get; set; } = "";
+    public string Value { get; set; } = "";
+}
+
 public sealed class FilaProducto
 {
     public string StockId { get; set; } = "";

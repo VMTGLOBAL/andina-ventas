@@ -277,4 +277,29 @@ public class PruebasDatos
         var precio = Assert.Single(productos.Single(p => p.Codigo == "GRAVADO").Precios);
         Assert.Equal(11.5m, precio.Valor);
     }
+
+    [Fact]
+    public void CA37_SoloLosServiciosNoSonDeInventario()
+    {
+        var productos = MapeoLegado.Productos(
+            [
+                new FilaProducto { StockId = "A", Description = "a", TaxTypeId = 1, MbFlag = "B" },
+                new FilaProducto { StockId = "B", Description = "b", TaxTypeId = 1, MbFlag = "D" },
+                new FilaProducto { StockId = "C", Description = "c", TaxTypeId = 1, MbFlag = "M" },
+            ], [], [], [], []);
+
+        Assert.Equal([true, false, true], productos.Select(p => p.DeInventario));
+    }
+
+    [Fact]
+    public void CA38_LasPreferenciasDeVentaSalenDeSysPrefs()
+    {
+        var preferencias = MapeoLegado.Preferencias(
+            [
+                new FilaPreferencia { Name = "allow_negative_prices", Value = "1" },
+                new FilaPreferencia { Name = "default_delivery_required", Value = "3" },
+            ]);
+
+        Assert.Equal(new PreferenciasVenta(PreciosNegativos: true, DiasEntrega: 3), preferencias);
+    }
 }

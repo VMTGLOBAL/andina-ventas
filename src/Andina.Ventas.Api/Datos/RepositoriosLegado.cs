@@ -61,6 +61,14 @@ public sealed class RepositorioListas(LegadoContext legado) : IRepositorioListas
             .FirstOrDefault(l => l.Nombre.Equals(nombre, StringComparison.OrdinalIgnoreCase));
 }
 
+public sealed class PreferenciasLegado(LegadoContext legado) : IPreferenciasLegado
+{
+    static readonly string[] Nombres = ["allow_negative_prices", "default_delivery_required"];
+
+    public async Task<PreferenciasVenta> LeerAsync(CancellationToken ct = default) => MapeoLegado.Preferencias(
+        await legado.Preferencias.Where(p => Nombres.Contains(p.Name)).ToListAsync(ct));
+}
+
 public sealed class ReferenciasLegado(LegadoContext legado) : IReferenciasLegado
 {
     public async Task<string?> PatronAsync(TipoDocumento tipo, CancellationToken ct = default)
