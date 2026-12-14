@@ -9,7 +9,7 @@ namespace Andina.Ventas.Pruebas.Pedidos;
 
 /// El API en memoria con dobles de todos los puertos, con los datos de Comercial Andina.
 public sealed class DoblesVentas : IRepositorioClientes, IRepositorioProductos, IRepositorioPedidos,
-    IRepositorioEntregas, IRepositorioFacturas, IReferenciasLegado, IContadorDocumentos
+    IRepositorioEntregas, IRepositorioFacturas, IReferenciasLegado, IContadorDocumentos, IPreferenciasLegado
 {
     static readonly ListaPrecios Minorista = new(1, "Minorista", IncluyeIva: true, Factor: 1m);
     static readonly ListaPrecios Mayorista = new(2, "Mayorista", IncluyeIva: false, Factor: 0.9m);
@@ -18,8 +18,9 @@ public sealed class DoblesVentas : IRepositorioClientes, IRepositorioProductos, 
         bool exento = false, bool bloqueado = false) =>
         new(codigo, nombre, lista, descuento, bloqueado, [new Sucursal(codigo, nombre, exento)]);
 
-    static Producto Producto(string codigo, decimal precio, decimal tarifa = 0.15m, string unidad = "und") =>
-        new(codigo, $"Descripción de {codigo}", unidad, tarifa, [new PrecioProducto(1, precio)]);
+    static Producto Producto(string codigo, decimal precio, decimal tarifa = 0.15m, string unidad = "und",
+        bool inventario = true) =>
+        new(codigo, $"Descripción de {codigo}", unidad, tarifa, [new PrecioProducto(1, precio)], inventario);
 
     public List<Cliente> Clientes { get; } =
     [
@@ -43,7 +44,7 @@ public sealed class DoblesVentas : IRepositorioClientes, IRepositorioProductos, 
         Producto("MON-24", 218.39m),
         Producto("MOU-INAL", 14.94m),
         Producto("PAP-A4", 5.46m, unidad: "resma"),
-        Producto("SRV-INST", 28.75m, unidad: "hr"),
+        Producto("SRV-INST", 28.75m, unidad: "hr", inventario: false),
         Producto("TEC-USB", 16.68m),
         Producto("TON-85A", 45.89m),
     ];
@@ -52,6 +53,9 @@ public sealed class DoblesVentas : IRepositorioClientes, IRepositorioProductos, 
     public List<Entrega> Entregas { get; } = [];
     public List<Factura> Facturas { get; } = [];
     public bool FallaElProximoGuardado { get; set; }
+
+    /// Las preferencias de venta del legado, como están en los datos.
+    public PreferenciasVenta Preferencias { get; set; } = new(PreciosNegativos: true, DiasEntrega: 1);
 
     /// Último número de pedido confirmado.
     public int UltimoNumero => _confirmados.GetValueOrDefault(TipoDocumento.Pedido);
@@ -169,6 +173,8 @@ public sealed class DoblesVentas : IRepositorioClientes, IRepositorioProductos, 
         return Task.CompletedTask;
     }
 
+    Task<PreferenciasVenta> IPreferenciasLegado.LeerAsync(CancellationToken ct) => Task.FromResult(Preferencias);
+
     public HttpClient Api() => new WebApplicationFactory<LegadoContext>().WithWebHostBuilder(b =>
     {
         b.UseSetting("Nuevo:Migrar", "false");
@@ -184,6 +190,7 @@ public sealed class DoblesVentas : IRepositorioClientes, IRepositorioProductos, 
             s.AddSingleton<IRepositorioFacturas>(this);
             s.AddSingleton<IReferenciasLegado>(this);
             s.AddSingleton<IContadorDocumentos>(this);
+            s.AddSingleton<IPreferenciasLegado>(this);
         });
     }).CreateClient();
 }

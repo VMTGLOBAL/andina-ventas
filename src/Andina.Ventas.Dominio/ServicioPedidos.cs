@@ -1,7 +1,7 @@
 namespace Andina.Ventas.Dominio;
 
 public sealed class ServicioPedidos(IRepositorioClientes clientes, IRepositorioProductos productos,
-    IRepositorioPedidos pedidos, ServicioNumeracion numeracion, TimeProvider reloj)
+    IRepositorioPedidos pedidos, ServicioNumeracion numeracion, IPreferenciasLegado preferencias, TimeProvider reloj)
 {
     // CA-01
     public async Task<Resultado<Pedido>> CrearAsync(SolicitudPedido solicitud, CancellationToken ct = default)
@@ -10,6 +10,9 @@ public sealed class ServicioPedidos(IRepositorioClientes clientes, IRepositorioP
         if (!calculo.Exito) return Resultado<Pedido>.Falla(calculo.Error);
 
         var (cliente, sucursal, lineas, totales) = calculo.Valor;
+        var fecha = DateOnly.FromDateTime(reloj.GetLocalNow().DateTime); // CA-13
+        // CA-38: si no la indican, los días de entrega del legado.
+        var entrega = solicitud.FechaEntrega ?? fecha.AddDays((await preferencias.LeerAsync(ct)).DiasEntrega);
         var pedido = new Pedido
         {
             // CA-03 y CA-36: el número se confirma al guardar; si falla, queda libre.
@@ -18,8 +21,8 @@ public sealed class ServicioPedidos(IRepositorioClientes clientes, IRepositorioP
             Cliente = cliente.Codigo,
             NombreCliente = cliente.Nombre,
             Sucursal = sucursal.Codigo,
-            Fecha = DateOnly.FromDateTime(reloj.GetLocalNow().DateTime), // CA-13
-            FechaEntrega = solicitud.FechaEntrega,
+            Fecha = fecha,
+            FechaEntrega = entrega,
             IvaIncluido = cliente.Lista.IncluyeIva,
             Exento = sucursal.Exenta,
             SumaLineas = totales.SumaLineas,
@@ -64,7 +67,12 @@ public sealed class ServicioPedidos(IRepositorioClientes clientes, IRepositorioP
             if (pedida.Cantidad is not { } cantidad || cantidad < 0) return Rechazo("La cantidad no es válida");
             if (pedida.Descuento is < 0 or > 1) return Rechazo("El descuento debe estar entre 0 y 100 %");
 
-            lineas.Add(Linea(cliente, producto, cantidad, pedida));
+            var linea = Linea(cliente, producto, cantidad, pedida);
+            // CA-37
+            if (linea.Precio < 0 && (producto.DeInventario || !(await preferencias.LeerAsync(ct)).PreciosNegativos))
+                return Rechazo("El precio no puede ser menor que 0");
+
+            lineas.Add(linea);
         }
 
         // CA-06, CA-07, CA-10, CA-11 y CA-12: las reglas de dinero son las de la calculadora.

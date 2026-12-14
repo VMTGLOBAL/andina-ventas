@@ -81,7 +81,7 @@ public class PruebasPedidosConsultas
 
         Assert.Equal(
             ["numero", "cliente", "nombreCliente", "fecha", "estado", "total", "lineas", "subtotal", "iva",
-                "ivaIncluido", "sumaLineas", "version"],
+                "ivaIncluido", "sumaLineas", "version", "fechaEntrega"],
             detalle.EnumerateObject().Select(p => p.Name));
         Assert.Equal((218.39m, 189.90m, 28.49m, true, 218.39m, 0),
             (detalle.GetProperty("total").GetDecimal(), detalle.GetProperty("subtotal").GetDecimal(),

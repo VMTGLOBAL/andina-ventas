@@ -132,4 +132,45 @@ public class PruebasPedidosRechazos
     [Fact]
     public Task CA25_UnaSucursalQueNoEsDelCliente_SeRechaza() =>
         Rechaza($$"""{ "cliente": "3", "sucursal": "11", "lineas": {{UnaLinea}} }""", "La sucursal no existe");
+
+    static string ConPrecio(string producto) =>
+        $$"""{ "cliente": "3", "lineas": [ { "producto": "{{producto}}", "cantidad": 1, "precio": -1 } ] }""";
+
+    [Fact]
+    public Task CA37_PrecioNegativoEnUnArticuloDeInventario_SeRechaza() =>
+        Rechaza(ConPrecio("MOU-INAL"), "El precio no puede ser menor que 0");
+
+    [Fact]
+    public async Task CA37_PrecioNegativoEnUnServicio_SeAceptaSiElLegadoLoPermite()
+    {
+        var (codigo, _) = await Enviar(ConPrecio("SRV-INST"));
+
+        Assert.Equal(HttpStatusCode.Created, codigo);
+        Assert.Equal(-1.00m, Assert.Single(Assert.Single(_dobles.Guardados).Lineas).Precio);
+    }
+
+    [Fact]
+    public Task CA37_PrecioNegativoEnUnServicio_SeRechazaSiElLegadoNoLoPermite()
+    {
+        _dobles.Preferencias = new(PreciosNegativos: false, DiasEntrega: 1);
+
+        return Rechaza(ConPrecio("SRV-INST"), "El precio no puede ser menor que 0");
+    }
+
+    [Theory]
+    [InlineData("", 3)]
+    [InlineData(""" "fechaEntrega": "2030-01-15", """, null)]
+    public async Task CA38_LaFechaDeEntregaEsLaPedidaOLaDelPedidoMasLosDiasDelLegado(string campo, int? dias)
+    {
+        _dobles.Preferencias = new(PreciosNegativos: true, DiasEntrega: 3);
+        var api = _dobles.Api();
+
+        var creado = await api.PostAsync("/api/pedidos", new StringContent(
+            $$"""{ "cliente": "3", {{campo}} "lineas": {{UnaLinea}} }""", System.Text.Encoding.UTF8, "application/json"));
+        var numero = (await creado.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("numero").GetString();
+        var detalle = await api.GetFromJsonAsync<JsonElement>($"/api/pedidos/{numero}");
+
+        var esperada = dias is { } n ? DateOnly.FromDateTime(DateTime.Now).AddDays(n) : new DateOnly(2030, 1, 15);
+        Assert.Equal(esperada.ToString("yyyy-MM-dd"), detalle.GetProperty("fechaEntrega").GetString());
+    }
 }

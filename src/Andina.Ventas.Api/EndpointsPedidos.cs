@@ -25,10 +25,12 @@ public static class EndpointsPedidos
     }
 
     record PedidoDto(string Numero, string Cliente, string NombreCliente, DateOnly Fecha, string Estado, decimal Total,
-        IEnumerable<LineaDto> Lineas, decimal Subtotal, decimal Iva, bool IvaIncluido, decimal SumaLineas, int Version)
+        IEnumerable<LineaDto> Lineas, decimal Subtotal, decimal Iva, bool IvaIncluido, decimal SumaLineas, int Version,
+        DateOnly? FechaEntrega)
     {
         public static PedidoDto De(Pedido p) => new(p.Numero, p.Cliente, p.NombreCliente, p.Fecha, p.Estado.ToString(),
-            p.Total, p.Lineas.Select(LineaDto.De), p.Subtotal, p.Iva, p.IvaIncluido, p.SumaLineas, p.Version);
+            p.Total, p.Lineas.Select(LineaDto.De), p.Subtotal, p.Iva, p.IvaIncluido, p.SumaLineas, p.Version,
+            p.FechaEntrega);
     }
 
     public static void MapearPedidos(this IEndpointRouteBuilder app)

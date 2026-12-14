@@ -149,7 +149,7 @@ Los dos arreglos de `NuevoWeb.cs` compilan, pero **no se han probado**: se verá
 ### Por decidir
 
 - Inicio muestra datos de facturas también a quien no tiene esa opción en el menú.
-- El diseño pide «Entrega» y «Precios» en los detalles y el API no devuelve esos campos.
+- Resuelto el 2026-12-14: el API devuelve `ivaIncluido` («Precios») y `fechaEntrega` («Entrega»).
 - `POST /api/pedidos` sin cliente responde 422 (error de negocio). El contrato se puede leer como 400: conviene aclararlo.
 - El API acepta cantidad 0, como el legado; la pantalla la rechaza.
 

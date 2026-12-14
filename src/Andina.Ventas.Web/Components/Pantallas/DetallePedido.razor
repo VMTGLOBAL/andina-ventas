@@ -51,6 +51,10 @@ else
                     <dd>@Formato.Fecha(pedido.Fecha)</dd>
                 </div>
                 <div>
+                    <dt>Entrega</dt>
+                    <dd>@(pedido.FechaEntrega is { } entrega ? Formato.Fecha(entrega) : "—")</dd>
+                </div>
+                <div>
                     <dt>Precios</dt>
                     <dd>@(pedido.IvaIncluido ? "IVA incluido" : "Sin IVA incluido")</dd>
                 </div>

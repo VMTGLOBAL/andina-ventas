@@ -33,6 +33,7 @@ public sealed partial class LegadoContext : DbContext
     public DbSet<FilaPedidoLegado> Pedidos => Set<FilaPedidoLegado>();
     public DbSet<FilaUsuario> Usuarios => Set<FilaUsuario>();
     public DbSet<FilaRol> Roles => Set<FilaRol>();
+    public DbSet<FilaPreferencia> Preferencias => Set<FilaPreferencia>();
 
     // CA-12: se corta antes de abrir la conexión.
     public override int SaveChanges(bool acceptAllChangesOnSuccess) =>
@@ -157,6 +158,12 @@ public sealed partial class LegadoContext : DbContext
             e.Property(x => x.RealName).HasColumnName("real_name");
             e.Property(x => x.RoleId).HasColumnName("role_id");
             e.Property(x => x.Inactive).HasColumnName("inactive");
+        });
+        modelo.Entity<FilaPreferencia>(e =>
+        {
+            e.ToTable($"{Prefijo}sys_prefs").HasKey(x => x.Name);
+            e.Property(x => x.Name).HasColumnName("name");
+            e.Property(x => x.Value).HasColumnName("value");
         });
         modelo.Entity<FilaRol>(e =>
         {

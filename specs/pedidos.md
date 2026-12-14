@@ -4,6 +4,7 @@ Estado: Aprobada
 Fuente: inventario del explorador (`docs/inventario/pedidos.md`) y consultas de solo lectura a `fa_legado` del 2026-12-12
 Revisión del 2026-12-12: se agrega la columna «Corte»; las reglas de dinero se mudan a `specs/base-comun.md`; el contrato deja de repetirse aquí y manda `docs/contrato-api.md` (errores de negocio 422); se agregan CA-33 y CA-34.
 Revisión del 2026-12-14: se agregan CA-35 y CA-36; D-06 queda verificada y CA-21 pasa al corte 1; el detalle usa las líneas y campos del contrato vigente.
+Segunda revisión del 2026-12-14: se agregan CA-37 (precio negativo) y CA-38 (fecha de entrega), con sus decisiones D-10 y D-11.
 
 ## Qué hace hoy el legado
 La cotización y el pedido se crean en la misma pantalla (`app/sales/sales_order_entry.php:20-50`) y se guardan en las mismas tablas, `sales_orders` y `sales_order_details`, con `trans_type` 32 o 30 (`app/sales/includes/db/sales_order_db.inc:14-84`). Antes de guardar valida cliente, sucursal, fechas, líneas y stock (`app/sales/sales_order_entry.php:365-474`). El total se calcula en el carrito y en el cálculo de impuestos (`app/sales/includes/cart_class.inc:450-574`, `app/taxes/tax_calc.inc:144-239`). Al pasar una cotización a pedido, suma lo pedido a `qty_sent` de la cotización (`app/sales/includes/db/sales_order_db.inc:71-72`).
@@ -14,7 +15,7 @@ La cotización y el pedido se crean en la misma pantalla (`app/sales/sales_order
 - Queda fuera: venta de contado, prepago, kits, flete, moneda extranjera, cobros, adjuntos, correo de reposición, auditoría y pantallas (van en `specs/pantallas.md`).
 
 ## Cortes
-- **Corte 1** (flujo feliz, lo que necesitan la paridad y las pantallas): crear el pedido con sus precios, IVA, numeración y validaciones básicas, calcular sin guardar y consultar. 22 criterios: se reparten en dos pasadas del `migrador` (CA-01 a CA-12 y el resto).
+- **Corte 1** (flujo feliz, lo que necesitan la paridad y las pantallas): crear el pedido con sus precios, IVA, numeración y validaciones básicas, calcular sin guardar y consultar. 24 criterios: se reparten en dos pasadas del `migrador` (CA-01 a CA-12 y el resto).
 - **Corte 2**: cotizaciones, stock, fechas, modificar, cancelar, convertir, listados con filtros y concurrencia.
 
 ## Reglas de dinero
@@ -61,6 +62,8 @@ Un error de negocio («se rechaza») responde 422 con `{ "error": "mensaje" }` y
 | CA-34 | Pedidos guardados en `andina_nuevo` | Se pide `GET /api/pedidos` y `GET /api/pedidos/{numero}` | La lista sale del más nuevo al más viejo con número, cliente, nombre, fecha, estado y total; el detalle agrega líneas, subtotal, IVA, `ivaIncluido`, `sumaLineas` y `version`; 404 si el número no existe | 1 |
 | CA-35 | Un pedido guardado y después cambia en el legado el precio, la descripción o el nombre del cliente | Se consulta o se factura | Mantiene los montos, líneas (con unidad, precio y descuento), exención y nombre del cliente que guardó | 1 |
 | CA-36 | Un pedido cuyo guardado falla | Se guarda el siguiente | Recibe el número que no llegó a usarse | 1 |
+| CA-37 | Una línea con precio menor que 0 | Se guarda o se calcula un pedido | En un artículo de inventario (`mb_flag` distinto de `D`) se rechaza con «El precio no puede ser menor que 0»; en un servicio se admite si `allow_negative_prices` = 1 (D-10) | 1 |
+| CA-38 | Un pedido sin `fechaEntrega` en la petición | Se guarda y se consulta | La fecha de entrega es la del pedido más `default_delivery_required` días (1); si la petición la trae, se usa esa. `GET /api/pedidos/{numero}` la devuelve (D-11) | 1 |
 
 ## Casos dorados
 De `docs/casos-dorados.md`. Son facturas; este frente reproduce subtotal, IVA y total del pedido con las mismas líneas.
@@ -88,6 +91,8 @@ En esta etapa todas se replican menos S5, que se corrige, por indicación del 20
 | D-07. Convertir una cotización actualiza su `qty_sent` | `app/sales/includes/db/sales_order_db.inc:71-72` | Replicar solo en cotizaciones del sistema nuevo | No se puede escribir en `fa_legado`; las cotizaciones del legado se convierten en el legado |
 | D-08. La numeración sigue el formato `PED-{00001}` y `COT-{00001}` | `0_reflines` | Replicar | El legado no ve los números del sistema nuevo y puede repetirlos |
 | D-09. Permite modificar y cancelar (cierra si hubo entregas, borra si no) | `app/sales/sales_order_entry.php:617-655` | Replicar | Solo documentos del sistema nuevo |
+| D-10. Rechaza el precio menor que 0 en artículos de inventario; en los demás solo si `allow_negative_prices` = 0 | `app/sales/sales_order_entry.php:543` | Replicar | CA-37. `allow_negative_prices` = 1 en los datos |
+| D-11. La fecha de entrega propuesta es la del documento más `default_delivery_required` | `app/sales/includes/ui/sales_order_ui.inc:124`, `:433` | Replicar | CA-38. Que no sea anterior al documento es CA-18, del corte 2 |
 | S1. En CHF redondea a 0.05 el impuesto que ocupa una posición fija | `app/sales/includes/cart_class.inc:524-528` | Replicar | Sin efecto: moneda extranjera fuera de alcance |
 | S2. El inventario dice que redondea el IVA por línea; los datos muestran redondeo sobre la suma (`PED-00001` = 2507.87, no 2507.88) | `app/taxes/tax_calc.inc:187-190`, `:231-236` | Replicar lo que muestran los datos | Confirmado: `tax_algorithm` = 1 (`TCA_TOTALS`), el IVA va sobre la suma de netos (`docs/inventario/facturas.md`) |
 | S3. Decodifica entidades HTML en textos | `app/sales/includes/cart_class.inc:323-328` | Replicar | Comentarios y descripciones se guardan decodificados |

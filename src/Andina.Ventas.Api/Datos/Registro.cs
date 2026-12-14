@@ -34,6 +34,7 @@ public static class Registro
         servicios.AddScoped<IRepositorioProductos, RepositorioProductos>();
         servicios.AddScoped<IRepositorioListas, RepositorioListas>();
         servicios.AddScoped<IReferenciasLegado, ReferenciasLegado>();
+        servicios.AddScoped<IPreferenciasLegado, PreferenciasLegado>();
         servicios.AddScoped<IRepositorioUsuarios, RepositorioUsuarios>();
         servicios.AddScoped<ServicioAcceso>();
         servicios.AddScoped<IContadorDocumentos, ContadorDocumentos>();

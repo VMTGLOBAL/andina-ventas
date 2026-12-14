@@ -31,7 +31,8 @@ public sealed record PedidoResumenApi(
 
 public sealed record PedidoDetalleApi(
     string Numero, string Cliente, string NombreCliente, DateOnly Fecha, string Estado, decimal Total,
-    IReadOnlyList<LineaApi> Lineas, decimal Subtotal, decimal Iva, bool IvaIncluido, decimal SumaLineas, int Version);
+    IReadOnlyList<LineaApi> Lineas, decimal Subtotal, decimal Iva, bool IvaIncluido, decimal SumaLineas, int Version,
+    DateOnly? FechaEntrega = null);
 
 public sealed record EntregaApi(string Numero, string Pedido, string EstadoPedido);
 
