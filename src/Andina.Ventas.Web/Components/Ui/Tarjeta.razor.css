@@ -8,3 +8,10 @@
 h2 {
     margin: 0 0 var(--esp-4);
 }
+
+@media print {
+    .tarjeta {
+        padding: 0;
+        border-radius: 0;
+    }
+}

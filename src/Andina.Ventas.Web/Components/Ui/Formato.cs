@@ -16,4 +16,14 @@ public static class Formato
 
     /// Recibe la fracción del contrato: 0.15 se ve como «15 %».
     public static string Porcentaje(decimal fraccion) => (fraccion * 100).ToString("0.##", Ecuador) + " %";
+
+    /// El descuento de una línea, como en el PDF del legado: «5,00 %», o nada si no hay.
+    public static string Descuento(decimal fraccion) =>
+        fraccion == 0 ? "" : (fraccion * 100).ToString("N2", Ecuador) + " %";
+
+    /// Sin ceros de más: 2.00 es «2» y 2.5 es «2,5».
+    public static string Cantidad(decimal valor) => valor.ToString("0.####", Ecuador);
+
+    /// La cantidad para «data-cantidad»: igual, con punto decimal.
+    public static string CantidadInvariante(decimal valor) => valor.ToString("0.####", CultureInfo.InvariantCulture);
 }

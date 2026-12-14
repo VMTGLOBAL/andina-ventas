@@ -1,0 +1,74 @@
+@page "/facturas/{Numero}"
+@rendermode @(new InteractiveServerRenderMode(prerender: false))
+@inject IApiVentas Api
+
+@if (factura is null)
+{
+    <div class="titulo-pantalla">
+        <h1>Factura</h1>
+    </div>
+    <Aviso Mensaje="@error" />
+    @if (!cargada)
+    {
+        <p>Cargando…</p>
+    }
+}
+else
+{
+    <div class="titulo-pantalla">
+        <div class="titulo">
+            <h1>Factura <span data-prueba="numero-factura">@factura.Numero</span></h1>
+            <Insignia Texto="@factura.EstadoPedido" data-prueba="estado-pedido" />
+        </div>
+        <div class="acciones">
+            <Boton Href="@Rutas.Imprimir(Rutas.Factura(factura.Numero))" data-prueba="imprimir"
+                   data-enhance-nav="false">Imprimir</Boton>
+        </div>
+    </div>
+
+    <div class="bloques">
+        <Tarjeta>
+            <dl class="datos">
+                <div>
+                    <dt>Cliente</dt>
+                    <dd>@factura.NombreCliente</dd>
+                </div>
+                <div>
+                    <dt>Fecha</dt>
+                    <dd>@Formato.Fecha(factura.Fecha)</dd>
+                </div>
+                <div>
+                    <dt>Pedido</dt>
+                    <dd><a href="@Rutas.Pedido(factura.Pedido)">@factura.Pedido</a></dd>
+                </div>
+                <div>
+                    <dt>Precios</dt>
+                    <dd>@(factura.IvaIncluido ? "IVA incluido" : "Sin IVA incluido")</dd>
+                </div>
+            </dl>
+        </Tarjeta>
+
+        <Tarjeta>
+            <TablaLineas Lineas="factura.Lineas" />
+            <Totales Prefijo="" Subtotal="factura.Subtotal" Iva="factura.Iva" Total="factura.Total" />
+        </Tarjeta>
+    </div>
+}
+
+<MarcaLista Cargada="cargada" />
+
+@code {
+    [Parameter] public string Numero { get; set; } = "";
+
+    FacturaDetalleApi? factura;
+    string? error;
+    bool cargada;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        var respuesta = await Api.FacturaAsync(Numero);
+        factura = respuesta.Valor;
+        error = respuesta.Error;
+        cargada = true;
+    }
+}

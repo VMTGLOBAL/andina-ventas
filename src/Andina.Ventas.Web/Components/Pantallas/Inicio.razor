@@ -1,9 +1,7 @@
 @page "/"
-@rendermode InteractiveServer
+@rendermode @(new InteractiveServerRenderMode(prerender: false))
 @inject IApiVentas Api
 @inject TimeProvider Reloj
-
-<PageTitle>Inicio · Comercial Andina</PageTitle>
 
 <div class="titulo-pantalla">
     <h1>Inicio</h1>

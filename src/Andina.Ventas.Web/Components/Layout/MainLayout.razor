@@ -1,6 +1,9 @@
 ﻿@inherits LayoutComponentBase
 @inject NavigationManager Navegacion
 
+@* Las pantallas no se prerenderizan, así que el título de la pestaña lo pone el layout estático. *@
+<PageTitle>@(actual is null ? "Comercial Andina" : $"{actual.Texto} · Comercial Andina")</PageTitle>
+
 @* CA-P01 *@
 <header class="barra">
     <span class="marca">Comercial Andina</span>

@@ -18,7 +18,10 @@ public sealed class ApiVentasDoble : IApiVentas
 
     public RespuestaApi<SesionApi>? Sesion { get; set; }
     public RespuestaApi<PedidoCreadoApi>? PedidoCreado { get; set; }
-    public RespuestaApi<CalculoApi>? Calculo { get; set; }
+    /// Lo que respondería POST /api/pedidos/calcular según lo que se le envía.
+    public Func<NuevoPedidoApi, RespuestaApi<CalculoApi>>? Calculo { get; set; }
+    public List<NuevoPedidoApi> Creados { get; } = [];
+    public List<NuevoPedidoApi> Calculados { get; } = [];
     public RespuestaApi<EntregaApi>? Entrega { get; set; }
     public RespuestaApi<FacturaCreadaApi>? FacturaCreada { get; set; }
 
@@ -62,11 +65,17 @@ public sealed class ApiVentasDoble : IApiVentas
     public Task<RespuestaApi<PedidoDetalleApi>> PedidoAsync(string numero, CancellationToken ct = default) =>
         Consulta($"GET /api/pedidos/{numero}", DetallesPedido.FirstOrDefault(p => p.Numero == numero));
 
-    public Task<RespuestaApi<PedidoCreadoApi>> CrearPedidoAsync(NuevoPedidoApi pedido, CancellationToken ct = default) =>
-        Accion("POST /api/pedidos", PedidoCreado);
+    public Task<RespuestaApi<PedidoCreadoApi>> CrearPedidoAsync(NuevoPedidoApi pedido, CancellationToken ct = default)
+    {
+        Creados.Add(pedido);
+        return Accion("POST /api/pedidos", PedidoCreado);
+    }
 
-    public Task<RespuestaApi<CalculoApi>> CalcularPedidoAsync(NuevoPedidoApi pedido, CancellationToken ct = default) =>
-        Accion("POST /api/pedidos/calcular", Calculo);
+    public Task<RespuestaApi<CalculoApi>> CalcularPedidoAsync(NuevoPedidoApi pedido, CancellationToken ct = default)
+    {
+        Calculados.Add(pedido);
+        return Accion("POST /api/pedidos/calcular", Calculo?.Invoke(pedido));
+    }
 
     public Task<RespuestaApi<EntregaApi>> EntregarAsync(string numero, CancellationToken ct = default) =>
         Accion($"POST /api/pedidos/{numero}/entrega", Entrega);

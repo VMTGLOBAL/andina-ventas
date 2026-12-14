@@ -1,8 +1,6 @@
 @page "/productos"
-@rendermode InteractiveServer
+@rendermode @(new InteractiveServerRenderMode(prerender: false))
 @inject IApiVentas Api
-
-<PageTitle>Productos · Comercial Andina</PageTitle>
 
 <div class="titulo-pantalla">
     <h1>Productos</h1>

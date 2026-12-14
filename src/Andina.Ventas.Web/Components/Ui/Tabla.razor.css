@@ -34,3 +34,21 @@
         overflow-x: auto;
     }
 }
+
+/* La hoja A4 es más angosta que 900px: nada se recorta y las filas van más juntas. */
+@media print {
+    .tabla-caja {
+        overflow: visible;
+    }
+
+    .tabla ::deep th,
+    .tabla ::deep td {
+        height: auto;
+        padding: var(--esp-2) var(--esp-1);
+        font-size: var(--t-sm);
+    }
+
+    .tabla-fija ::deep thead th {
+        position: static;
+    }
+}

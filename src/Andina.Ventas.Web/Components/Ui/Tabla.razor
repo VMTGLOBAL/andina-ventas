@@ -7,9 +7,10 @@
             <tr>@Encabezado</tr>
         </thead>
         <tbody>
+            @* Sin @@key: dos líneas iguales de un documento son válidas. *@
             @foreach (var fila in Filas)
             {
-                <tr @key="fila">@Fila(fila)</tr>
+                <tr @attributes="AtributosFila?.Invoke(fila)">@Fila(fila)</tr>
             }
         </tbody>
     </table>
@@ -19,6 +20,7 @@
     [Parameter, EditorRequired] public IReadOnlyList<TFila> Filas { get; set; } = [];
     [Parameter, EditorRequired] public RenderFragment Encabezado { get; set; } = default!;
     [Parameter, EditorRequired] public RenderFragment<TFila> Fila { get; set; } = default!;
+    [Parameter] public Func<TFila, Dictionary<string, object>?>? AtributosFila { get; set; }
 
     [Parameter(CaptureUnmatchedValues = true)] public Dictionary<string, object>? Atributos { get; set; }
 }

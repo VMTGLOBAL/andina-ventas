@@ -1,0 +1,35 @@
+@* Las líneas de un pedido o de una factura, con precio e importe en los términos de su lista. *@
+<Tabla Filas="Lineas" AtributosFila="Atributos">
+    <Encabezado>
+        <th scope="col">Código</th>
+        <th scope="col">Descripción</th>
+        <th scope="col" class="num">Cantidad</th>
+        <th scope="col">Unidad</th>
+        <th scope="col" class="num">Precio</th>
+        <th scope="col" class="num">Descuento</th>
+        <th scope="col" class="num">Importe</th>
+    </Encabezado>
+    <Fila Context="linea">
+        <td>@linea.Producto</td>
+        <td>@linea.Descripcion</td>
+        <td class="num">@Formato.Cantidad(linea.Cantidad)</td>
+        <td>@linea.Unidad</td>
+        <td class="num"><Monto Valor="linea.Precio" /></td>
+        <td class="num">@Formato.Descuento(linea.Descuento)</td>
+        <td class="num"><Monto Valor="linea.Importe" /></td>
+    </Fila>
+</Tabla>
+
+@code {
+    [Parameter, EditorRequired] public IReadOnlyList<LineaApi> Lineas { get; set; } = [];
+
+    /// En la hoja impresa cada fila es un «doc-linea».
+    [Parameter] public bool Impresa { get; set; }
+
+    Dictionary<string, object>? Atributos(LineaApi linea) => !Impresa ? null : new()
+    {
+        ["data-prueba"] = "doc-linea",
+        ["data-codigo"] = linea.Producto,
+        ["data-cantidad"] = Formato.CantidadInvariante(linea.Cantidad),
+    };
+}

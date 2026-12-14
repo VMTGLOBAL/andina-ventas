@@ -58,6 +58,15 @@ public class PruebasClientes : ContextoPantalla
     }
 
     [Fact]
+    public void CAP12_ElBuscadorTieneSuLabel()
+    {
+        var cut = Render<ListaClientes>();
+
+        Formularios.Revisar(cut.Nodes);
+        Assert.Equal("buscar", cut.Find("label").GetAttribute("for"));
+    }
+
+    [Fact]
     public void CAP03_SinCoincidenciasMuestraElEstadoVacio()
     {
         var cut = Render<ListaClientes>();
