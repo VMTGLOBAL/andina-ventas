@@ -11,6 +11,8 @@ public enum TipoError
     Conflicto,
     /// Regla de negocio.
     Regla,
+    /// Usuario o clave incorrectos.
+    NoAutorizado,
 }
 
 /// Resultado explícito de una operación de negocio: no se usan excepciones para los rechazos.
@@ -36,4 +38,5 @@ public sealed class Resultado<T>
 
     public static Resultado<T> NoExiste(string error) => new(false, default, error, TipoError.NoExiste);
     public static Resultado<T> Conflicto(string error) => new(false, default, error, TipoError.Conflicto);
+    public static Resultado<T> NoAutorizado(string error) => new(false, default, error, TipoError.NoAutorizado);
 }

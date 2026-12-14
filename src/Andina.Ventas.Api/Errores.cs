@@ -20,6 +20,7 @@ public static class Errores
         {
             TipoError.NoExiste => StatusCodes.Status404NotFound,
             TipoError.Conflicto => StatusCodes.Status409Conflict,
+            TipoError.NoAutorizado => StatusCodes.Status401Unauthorized,
             _ => StatusCodes.Status422UnprocessableEntity,
         };
         return Responder(codigo, resultado.Error);

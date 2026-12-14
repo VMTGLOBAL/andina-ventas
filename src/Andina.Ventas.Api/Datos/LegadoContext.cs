@@ -31,6 +31,8 @@ public sealed partial class LegadoContext : DbContext
     public DbSet<FilaFormatoNumero> FormatosNumero => Set<FilaFormatoNumero>();
     public DbSet<FilaTransaccion> Transacciones => Set<FilaTransaccion>();
     public DbSet<FilaPedidoLegado> Pedidos => Set<FilaPedidoLegado>();
+    public DbSet<FilaUsuario> Usuarios => Set<FilaUsuario>();
+    public DbSet<FilaRol> Roles => Set<FilaRol>();
 
     // CA-12: se corta antes de abrir la conexión.
     public override int SaveChanges(bool acceptAllChangesOnSuccess) =>
@@ -145,6 +147,25 @@ public sealed partial class LegadoContext : DbContext
             e.Property(x => x.OrderNo).HasColumnName("order_no");
             e.Property(x => x.TransType).HasColumnName("trans_type");
             e.Property(x => x.Reference).HasColumnName("reference");
+        });
+        modelo.Entity<FilaUsuario>(e =>
+        {
+            e.ToTable($"{Prefijo}users").HasKey(x => x.Id);
+            e.Property(x => x.Id).HasColumnName("id");
+            e.Property(x => x.UserId).HasColumnName("user_id");
+            e.Property(x => x.Password).HasColumnName("password");
+            e.Property(x => x.RealName).HasColumnName("real_name");
+            e.Property(x => x.RoleId).HasColumnName("role_id");
+            e.Property(x => x.Inactive).HasColumnName("inactive");
+        });
+        modelo.Entity<FilaRol>(e =>
+        {
+            e.ToTable($"{Prefijo}security_roles").HasKey(x => x.Id);
+            e.Property(x => x.Id).HasColumnName("id");
+            e.Property(x => x.Role).HasColumnName("role");
+            e.Property(x => x.Sections).HasColumnName("sections");
+            e.Property(x => x.Areas).HasColumnName("areas");
+            e.Property(x => x.Inactive).HasColumnName("inactive");
         });
     }
 

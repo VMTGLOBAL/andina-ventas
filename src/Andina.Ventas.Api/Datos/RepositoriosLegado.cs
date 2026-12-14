@@ -83,3 +83,15 @@ public sealed class ReferenciasLegado(LegadoContext legado) : IReferenciasLegado
         return await consulta.ToListAsync(ct);
     }
 }
+
+public sealed class RepositorioUsuarios(LegadoContext legado) : IRepositorioUsuarios
+{
+    // La comparación del nombre es la de la base, como en el legado (no distingue mayúsculas).
+    public async Task<Usuario?> BuscarAsync(string usuario, CancellationToken ct = default) =>
+        await legado.Usuarios.FirstOrDefaultAsync(u => u.UserId == usuario, ct) is { } fila
+            ? MapeoLegado.Usuario(fila)
+            : null;
+
+    public async Task<Rol?> RolAsync(int id, CancellationToken ct = default) =>
+        await legado.Roles.FirstOrDefaultAsync(r => r.Id == id, ct) is { } fila ? MapeoLegado.Rol(fila) : null;
+}

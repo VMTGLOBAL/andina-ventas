@@ -46,6 +46,13 @@ public interface IRepositorioFacturas
     Task<Factura?> BuscarAsync(string numero, CancellationToken ct = default);
 }
 
+/// Usuarios y roles del legado. Solo se consultan.
+public interface IRepositorioUsuarios
+{
+    Task<Usuario?> BuscarAsync(string usuario, CancellationToken ct = default);
+    Task<Rol?> RolAsync(int id, CancellationToken ct = default);
+}
+
 /// Numeración que ya usa el legado.
 public interface IReferenciasLegado
 {
