@@ -86,6 +86,13 @@ public sealed class RepositorioPedidos(NuevoContext nuevo) : IRepositorioPedidos
         nuevo.Pedidos.Add(pedido);
         await nuevo.SaveChangesAsync(ct);
     }
+
+    public async Task<IReadOnlyList<Pedido>> TodosAsync(CancellationToken ct = default) =>
+        await nuevo.Pedidos.AsNoTracking().ToListAsync(ct);
+
+    // Con seguimiento: entregar y facturar le cambian el estado.
+    public Task<Pedido?> BuscarAsync(string numero, CancellationToken ct = default) =>
+        nuevo.Pedidos.FirstOrDefaultAsync(p => p.Numero == numero, ct);
 }
 
 public sealed class ContadorDocumentos(NuevoContext nuevo) : IContadorDocumentos

@@ -21,6 +21,9 @@ public interface IRepositorioPedidos
 {
     /// Guarda el pedido junto con lo anotado en la misma unidad de trabajo (su número): todo o nada.
     Task GuardarAsync(Pedido pedido, CancellationToken ct = default);
+
+    Task<IReadOnlyList<Pedido>> TodosAsync(CancellationToken ct = default);
+    Task<Pedido?> BuscarAsync(string numero, CancellationToken ct = default);
 }
 
 /// Numeración que ya usa el legado.

@@ -29,6 +29,10 @@ public sealed class DoblesVentas : IRepositorioClientes, IRepositorioProductos, 
         Cliente("4", "Fundación Manos Unidas", Minorista, exento: true),
         Cliente("7", "Constructora Volcán Alto", Mayorista, bloqueado: true),
         Cliente("8", "María José Ñaupari", Minorista),
+        // Casos que no están en los datos: sin sucursal activa y con dos sucursales de distinto grupo.
+        new("9", "Sin sucursal", Minorista, 0m, Bloqueado: false, []),
+        new("10", "Dos sucursales", Minorista, 0m, Bloqueado: false,
+            [new Sucursal("10", "Matriz", Exenta: false), new Sucursal("11", "Zona franca", Exenta: true)]),
     ];
 
     public List<Producto> Productos { get; } =
@@ -46,6 +50,8 @@ public sealed class DoblesVentas : IRepositorioClientes, IRepositorioProductos, 
 
     public List<Pedido> Guardados { get; } = [];
     public int UltimoNumero { get; private set; }
+    public bool FallaElProximoGuardado { get; set; }
+    int _anotado;
 
     Task<IReadOnlyList<Cliente>> IRepositorioClientes.TodosAsync(CancellationToken ct) =>
         Task.FromResult<IReadOnlyList<Cliente>>(Clientes);
@@ -59,11 +65,25 @@ public sealed class DoblesVentas : IRepositorioClientes, IRepositorioProductos, 
     Task<Producto?> IRepositorioProductos.BuscarAsync(string codigo, CancellationToken ct) =>
         Task.FromResult(Productos.FirstOrDefault(p => p.Codigo == codigo));
 
+    // Como la unidad de trabajo real: el número anotado solo queda si el pedido se guarda.
     Task IRepositorioPedidos.GuardarAsync(Pedido pedido, CancellationToken ct)
     {
+        if (FallaElProximoGuardado)
+        {
+            FallaElProximoGuardado = false;
+            throw new InvalidOperationException("La base no respondió");
+        }
+
         Guardados.Add(pedido);
+        UltimoNumero = _anotado;
         return Task.CompletedTask;
     }
+
+    Task<IReadOnlyList<Pedido>> IRepositorioPedidos.TodosAsync(CancellationToken ct) =>
+        Task.FromResult<IReadOnlyList<Pedido>>(Guardados);
+
+    Task<Pedido?> IRepositorioPedidos.BuscarAsync(string numero, CancellationToken ct) =>
+        Task.FromResult(Guardados.FirstOrDefault(p => p.Numero == numero));
 
     Task<string?> IReferenciasLegado.PatronAsync(TipoDocumento tipo, CancellationToken ct) =>
         Task.FromResult<string?>("PED-{00001}");
@@ -76,7 +96,7 @@ public sealed class DoblesVentas : IRepositorioClientes, IRepositorioProductos, 
 
     Task IContadorDocumentos.AnotarAsync(TipoDocumento tipo, int numero, CancellationToken ct)
     {
-        UltimoNumero = numero;
+        _anotado = numero;
         return Task.CompletedTask;
     }
 
