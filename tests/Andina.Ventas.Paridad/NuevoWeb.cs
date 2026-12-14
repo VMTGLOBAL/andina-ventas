@@ -84,7 +84,8 @@ public sealed class NuevoWeb(IPage pagina, Configuracion cfg)
     public async Task<Impreso> ImprimirAsync(string tipo, Resultado nuevo, string? clienteLegado, Escenario e, string carpeta)
     {
         var numero = tipo == "factura" ? nuevo.NumeroFactura : nuevo.NumeroPedido;
-        var ruta = (tipo == "factura" ? "facturas/" : "pedidos/") + Uri.EscapeDataString(numero ?? "") + "/imprimir";
+        var recurso = (tipo == "factura" ? "facturas/" : "pedidos/") + Uri.EscapeDataString(numero ?? "");
+        var ruta = recurso + "/imprimir";
         await pagina.GotoAsync($"{cfg.WebUrl}/{ruta}");
         try { await pagina.WaitForSelectorAsync(P("documento"), new() { Timeout = 15000 }); }
         catch (TimeoutException) { return new Impreso("-", $"la página /{ruta} con data-prueba=\"documento\""); }
@@ -105,7 +106,11 @@ public sealed class NuevoWeb(IPage pagina, Configuracion cfg)
         if (Revision.Plano(await pagina.TextContentAsync(P("doc-cliente"))) != Revision.Plano(clienteLegado)) faltan.Add("cliente");
         foreach (var l in e.Lineas)
             if (!lineas.Contains($"{l.Producto}x{l.Cantidad.ToString(CultureInfo.InvariantCulture)}")) faltan.Add($"producto {l.Producto}");
-        foreach (var (id, valor) in new[] { ("doc-subtotal", nuevo.Subtotal), ("doc-iva", nuevo.Iva), ("doc-total", nuevo.Total) })
+        // CA-P14, CA-P15: el subtotal impreso es la suma de las líneas; con IVA incluido es el total. Lo dice el API, no la página.
+        var detalle = await pagina.APIRequest.GetAsync($"{cfg.NuevoUrl}/api/{recurso}");
+        if (!detalle.Ok) throw new InvalidOperationException($"GET /api/{recurso} respondió {detalle.Status}.");
+        var subtotalImpreso = (await detalle.JsonAsync())!.Value.GetProperty("ivaIncluido").GetBoolean() ? nuevo.Total : nuevo.Subtotal;
+        foreach (var (id, valor) in new[] { ("doc-subtotal", subtotalImpreso), ("doc-iva", nuevo.Iva), ("doc-total", nuevo.Total) })
             if (await pagina.GetAttributeAsync(P(id), "data-valor") is not { } v
                 || Math.Round(decimal.Parse(v, CultureInfo.InvariantCulture), 2) != valor) faltan.Add(id.Replace("doc-", ""));
         if (await pagina.Locator(P("menu-inicio")).IsVisibleAsync()) faltan.Add("ocultar el menú al imprimir");
