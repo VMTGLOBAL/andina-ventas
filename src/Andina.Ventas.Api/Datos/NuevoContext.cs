@@ -18,6 +18,7 @@ public sealed class NuevoContext(DbContextOptions<NuevoContext> opciones) : DbCo
     public DbSet<Numeracion> Numeraciones => Set<Numeracion>();
 
     public DbSet<Pedido> Pedidos => Set<Pedido>();
+    public DbSet<Entrega> Entregas => Set<Entrega>();
 
     protected override void OnModelCreating(ModelBuilder modelo)
     {
@@ -47,6 +48,22 @@ public sealed class NuevoContext(DbContextOptions<NuevoContext> opciones) : DbCo
             e.Property(x => x.Total).HasColumnName("total").HasPrecision(18, 2);
             e.Property(x => x.Version).HasColumnName("version").IsConcurrencyToken();
             e.OwnsMany(x => x.Lineas, l => Lineas(l, "pedido_linea", "pedido"));
+        });
+
+        modelo.Entity<Entrega>(e =>
+        {
+            e.ToTable("entrega").HasKey(x => x.Numero);
+            e.Property(x => x.Numero).HasColumnName("numero").HasMaxLength(40);
+            e.Property(x => x.Pedido).HasColumnName("pedido").HasMaxLength(40);
+            // La entrega es del pedido completo: como mucho una por pedido, aunque lleguen dos a la vez.
+            e.HasOne<Pedido>().WithOne().HasForeignKey<Entrega>(x => x.Pedido).OnDelete(DeleteBehavior.Restrict);
+            e.Property(x => x.Fecha).HasColumnName("fecha");
+            e.Property(x => x.IvaIncluido).HasColumnName("iva_incluido");
+            e.Property(x => x.SumaLineas).HasColumnName("suma_lineas").HasPrecision(18, 2);
+            e.Property(x => x.Subtotal).HasColumnName("subtotal").HasPrecision(18, 2);
+            e.Property(x => x.Iva).HasColumnName("iva").HasPrecision(18, 2);
+            e.Property(x => x.Total).HasColumnName("total").HasPrecision(18, 2);
+            e.OwnsMany(x => x.Lineas, l => Lineas(l, "entrega_linea", "entrega"));
         });
     }
 
@@ -93,6 +110,14 @@ public sealed class RepositorioPedidos(NuevoContext nuevo) : IRepositorioPedidos
     // Con seguimiento: entregar y facturar le cambian el estado.
     public Task<Pedido?> BuscarAsync(string numero, CancellationToken ct = default) =>
         nuevo.Pedidos.FirstOrDefaultAsync(p => p.Numero == numero, ct);
+}
+
+public sealed class RepositorioEntregas(NuevoContext nuevo) : IRepositorioEntregas
+{
+    public void Agregar(Entrega entrega) => nuevo.Entregas.Add(entrega);
+
+    // El pedido y el contador están en el mismo contexto: se confirman en la misma transacción.
+    public Task GuardarAsync(CancellationToken ct = default) => nuevo.SaveChangesAsync(ct);
 }
 
 public sealed class ContadorDocumentos(NuevoContext nuevo) : IContadorDocumentos

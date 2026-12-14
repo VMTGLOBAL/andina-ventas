@@ -26,6 +26,15 @@ public interface IRepositorioPedidos
     Task<Pedido?> BuscarAsync(string numero, CancellationToken ct = default);
 }
 
+public interface IRepositorioEntregas
+{
+    /// La deja anotada en la unidad de trabajo, sin confirmar.
+    void Agregar(Entrega entrega);
+
+    /// Confirma de una vez todo lo anotado: la entrega, el estado del pedido y su número.
+    Task GuardarAsync(CancellationToken ct = default);
+}
+
 /// Numeración que ya usa el legado.
 public interface IReferenciasLegado
 {

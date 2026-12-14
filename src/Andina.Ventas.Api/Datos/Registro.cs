@@ -38,6 +38,8 @@ public static class Registro
         servicios.AddScoped<ServicioNumeracion>();
         servicios.AddScoped<IRepositorioPedidos, RepositorioPedidos>();
         servicios.AddScoped<ServicioPedidos>();
+        servicios.AddScoped<IRepositorioEntregas, RepositorioEntregas>();
+        servicios.AddScoped<ServicioEntregas>();
         servicios.AddSingleton(TimeProvider.System);
         servicios.AddSingleton<IComprobadorBases, ComprobadorBases>();
         return servicios;
