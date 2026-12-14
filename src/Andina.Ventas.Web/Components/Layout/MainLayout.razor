@@ -1,4 +1,6 @@
 ﻿@inherits LayoutComponentBase
+@using System.Security.Claims
+@using Microsoft.AspNetCore.Components.Authorization
 @inject NavigationManager Navegacion
 
 @* Las pantallas no se prerenderizan, así que el título de la pestaña lo pone el layout estático. *@
@@ -8,12 +10,22 @@
 <header class="barra">
     <span class="marca">Comercial Andina</span>
     <span class="pantalla">@actual?.Texto</span>
+    @if (usuario is not null)
+    {
+        <div class="sesion" data-sesion>
+            <span data-prueba="usuario-actual">@usuario.Nombre()</span>
+            <form method="post" action="/salir">
+                <AntiforgeryToken />
+                <Boton Tipo="submit" Variante="VarianteBoton.Secundario" data-prueba="salir">Salir</Boton>
+            </form>
+        </div>
+    }
 </header>
 
 <div class="cuerpo">
-    <MenuPrincipal Actual="@actual?.Clave" />
+    <MenuPrincipal Actual="@actual?.Clave" Permitidas="usuario?.Menu() ?? []" />
     <main class="contenido">
-        @Body
+        <Permiso>@Body</Permiso>
     </main>
 </div>
 
@@ -24,9 +36,16 @@
 </div>
 
 @code {
+    [CascadingParameter] public Task<AuthenticationState>? Autenticacion { get; set; }
+
     OpcionMenu? actual;
+    ClaimsPrincipal? usuario;
 
     // El layout es estático: cada navegación lo vuelve a pintar con la dirección nueva.
-    protected override void OnParametersSet() =>
+    protected override async Task OnParametersSetAsync()
+    {
         actual = OpcionMenu.DeRuta(Navegacion.ToBaseRelativePath(Navegacion.Uri));
+        var estado = Autenticacion is null ? null : await Autenticacion;
+        usuario = estado?.User.Identity?.IsAuthenticated == true ? estado.User : null;
+    }
 }

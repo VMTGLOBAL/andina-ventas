@@ -1,5 +1,6 @@
 @page "/pedidos/{Numero}"
 @rendermode @(new InteractiveServerRenderMode(prerender: false))
+@using Microsoft.AspNetCore.Components.Authorization
 @inject IApiVentas Api
 @inject NavigationManager Navegacion
 
@@ -22,14 +23,14 @@ else
             <Insignia Texto="@pedido.Estado" data-prueba="estado-pedido" />
         </div>
         <div class="acciones">
-            @if (pedido.Estado == "Pendiente")
+            @if (puedeEntregar && pedido.Estado == "Pendiente")
             {
                 <Boton Variante="VarianteBoton.Secundario" AlPulsar="EntregarAsync" Deshabilitado="ocupado"
                        data-prueba="entregar">Entregar</Boton>
             }
             <Boton Variante="VarianteBoton.Secundario" Href="@Rutas.Imprimir(Rutas.Pedido(pedido.Numero))"
                    data-prueba="imprimir" data-enhance-nav="false">Imprimir</Boton>
-            @if (pedido.Estado != "Facturado")
+            @if (puedeFacturar && pedido.Estado != "Facturado")
             {
                 <Boton AlPulsar="FacturarAsync" Deshabilitado="ocupado" data-prueba="facturar">Facturar</Boton>
             }
@@ -67,14 +68,22 @@ else
 
 @code {
     [Parameter] public string Numero { get; set; } = "";
+    [CascadingParameter] public Task<AuthenticationState>? Autenticacion { get; set; }
 
     PedidoDetalleApi? pedido;
     string? error;
     bool cargada;
     bool ocupado;
+    bool puedeEntregar;
+    bool puedeFacturar;
 
     protected override async Task OnParametersSetAsync()
     {
+        // CA-14: cada botón pide su acción del rol.
+        var usuario = Autenticacion is null ? null : (await Autenticacion).User;
+        puedeEntregar = usuario?.Puede("entregar") == true;
+        puedeFacturar = usuario?.Puede("facturar") == true;
+
         var respuesta = await Api.PedidoAsync(Numero);
         pedido = respuesta.Valor;
         error = respuesta.Error;

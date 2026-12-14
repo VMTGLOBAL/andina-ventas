@@ -13,6 +13,13 @@
     font-weight: bold;
 }
 
+.sesion {
+    display: flex;
+    align-items: center;
+    gap: var(--esp-3);
+    margin-left: auto;
+}
+
 .cuerpo {
     display: flex;
     min-height: calc(100vh - 56px);

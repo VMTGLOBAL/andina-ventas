@@ -13,7 +13,10 @@ static class Formularios
             .Select(l => l.GetAttribute("for"))
             .ToHashSet();
 
-        var controles = elementos.Where(e => e.LocalName is "input" or "select" or "textarea").ToList();
+        // Un campo oculto no es un control: nadie lo ve ni lo llena.
+        var controles = elementos
+            .Where(e => e.LocalName is "input" or "select" or "textarea" && e.GetAttribute("type") != "hidden")
+            .ToList();
         Assert.All(controles, c => Assert.Contains(c.GetAttribute("id") ?? "(sin id)", etiquetadas));
 
         var botones = elementos.Where(e => e.LocalName == "button").ToList();
