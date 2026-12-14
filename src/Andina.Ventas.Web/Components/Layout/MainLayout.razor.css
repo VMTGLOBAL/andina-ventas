@@ -1,12 +1,46 @@
+.barra {
+    display: flex;
+    align-items: center;
+    gap: var(--esp-4);
+    height: 56px;
+    padding: 0 var(--esp-5);
+    background: var(--marca-900);
+    color: var(--superficie);
+}
+
+.marca {
+    font-size: var(--t-lg);
+    font-weight: bold;
+}
+
+.cuerpo {
+    display: flex;
+    min-height: calc(100vh - 56px);
+}
+
+.contenido {
+    flex: 1;
+    min-width: 0;
+    max-width: 1200px;
+    padding: var(--esp-6);
+}
+
+@media (max-width: 900px) {
+    .cuerpo {
+        flex-direction: column;
+    }
+}
+
 #blazor-error-ui {
     color-scheme: light only;
-    background: lightyellow;
+    background: var(--aviso-fondo);
+    color: var(--aviso);
     bottom: 0;
-    box-shadow: 0 -1px 2px rgba(0, 0, 0, 0.2);
+    box-shadow: var(--sombra);
     box-sizing: border-box;
     display: none;
     left: 0;
-    padding: 0.6rem 1.25rem 0.7rem 1.25rem;
+    padding: var(--esp-3) var(--esp-5);
     position: fixed;
     width: 100%;
     z-index: 1000;
@@ -15,6 +49,6 @@
     #blazor-error-ui .dismiss {
         cursor: pointer;
         position: absolute;
-        right: 0.75rem;
-        top: 0.5rem;
+        right: var(--esp-3);
+        top: var(--esp-2);
     }

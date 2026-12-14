@@ -1,0 +1,24 @@
+@typeparam TFila
+
+@* Encabezado: celdas <th scope="col">. Fila: celdas <td>. Las columnas de monto llevan class="num". *@
+<div class="tabla-caja">
+    <table class="tabla @(Filas.Count > 10 ? "tabla-fija" : null)" @attributes="Atributos">
+        <thead>
+            <tr>@Encabezado</tr>
+        </thead>
+        <tbody>
+            @foreach (var fila in Filas)
+            {
+                <tr @key="fila">@Fila(fila)</tr>
+            }
+        </tbody>
+    </table>
+</div>
+
+@code {
+    [Parameter, EditorRequired] public IReadOnlyList<TFila> Filas { get; set; } = [];
+    [Parameter, EditorRequired] public RenderFragment Encabezado { get; set; } = default!;
+    [Parameter, EditorRequired] public RenderFragment<TFila> Fila { get; set; } = default!;
+
+    [Parameter(CaptureUnmatchedValues = true)] public Dictionary<string, object>? Atributos { get; set; }
+}

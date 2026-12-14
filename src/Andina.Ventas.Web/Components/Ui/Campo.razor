@@ -1,0 +1,39 @@
+@* El control va como contenido y recibe su id y su aria-describedby: <input @attributes="context" />. *@
+<div class="campo">
+    <label for="@Id">@Etiqueta</label>
+    @ChildContent(AtributosControl)
+    @if (Error is not null)
+    {
+        <p id="@($"{Id}-error")" class="campo-error">@Error</p>
+    }
+    else if (Ayuda is not null)
+    {
+        <p id="@($"{Id}-ayuda")" class="campo-ayuda">@Ayuda</p>
+    }
+</div>
+
+@code {
+    [Parameter, EditorRequired] public string Id { get; set; } = "";
+    [Parameter, EditorRequired] public string Etiqueta { get; set; } = "";
+    [Parameter] public string? Ayuda { get; set; }
+    [Parameter] public string? Error { get; set; }
+    [Parameter, EditorRequired] public RenderFragment<IReadOnlyDictionary<string, object>> ChildContent { get; set; } = default!;
+
+    IReadOnlyDictionary<string, object> AtributosControl
+    {
+        get
+        {
+            var atributos = new Dictionary<string, object> { ["id"] = Id };
+            if (Error is not null)
+            {
+                atributos["aria-describedby"] = $"{Id}-error";
+                atributos["aria-invalid"] = "true";
+            }
+            else if (Ayuda is not null)
+            {
+                atributos["aria-describedby"] = $"{Id}-ayuda";
+            }
+            return atributos;
+        }
+    }
+}

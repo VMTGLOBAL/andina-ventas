@@ -1,0 +1,40 @@
+.menu {
+    flex: 0 0 232px;
+    background: var(--marca-900);
+    padding: var(--esp-4) var(--esp-3);
+}
+
+ul {
+    display: flex;
+    flex-direction: column;
+    gap: var(--esp-1);
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+a {
+    display: block;
+    padding: var(--esp-2) var(--esp-3);
+    border-radius: var(--radio);
+    color: var(--superficie);
+    text-decoration: none;
+}
+
+a[aria-current="page"] {
+    background: var(--marca-100);
+    color: var(--marca-900);
+    font-weight: bold;
+}
+
+@media (max-width: 900px) {
+    .menu {
+        flex: 0 0 auto;
+        padding: var(--esp-2);
+    }
+
+    ul {
+        flex-direction: row;
+        flex-wrap: wrap;
+    }
+}

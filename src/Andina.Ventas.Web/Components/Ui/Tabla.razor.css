@@ -1,0 +1,36 @@
+.tabla {
+    width: 100%;
+    border-collapse: separate;
+    border-spacing: 0;
+    background: var(--superficie);
+}
+
+.tabla ::deep th,
+.tabla ::deep td {
+    height: 44px;
+    padding: var(--esp-2) var(--esp-3);
+    border-bottom: 1px solid var(--borde);
+    text-align: left;
+}
+
+.tabla ::deep th {
+    font-size: var(--t-sm);
+    color: var(--texto-suave);
+}
+
+.tabla ::deep .num {
+    text-align: right;
+    font-variant-numeric: tabular-nums;
+}
+
+.tabla-fija ::deep thead th {
+    position: sticky;
+    top: 0;
+    background: var(--superficie);
+}
+
+@media (max-width: 900px) {
+    .tabla-caja {
+        overflow-x: auto;
+    }
+}

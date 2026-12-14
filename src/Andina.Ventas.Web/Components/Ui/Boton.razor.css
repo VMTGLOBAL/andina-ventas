@@ -1,0 +1,36 @@
+.boton {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 40px;
+    padding: 0 var(--esp-4);
+    border: 1px solid transparent;
+    border-radius: var(--radio);
+    font: inherit;
+    font-weight: bold;
+    text-decoration: none;
+    cursor: pointer;
+}
+
+.boton:disabled {
+    opacity: .6;
+    cursor: default;
+}
+
+.primario {
+    background: var(--marca-700);
+    border-color: var(--marca-700);
+    color: var(--superficie);
+}
+
+.secundario {
+    background: var(--superficie);
+    border-color: var(--borde);
+    color: var(--texto);
+}
+
+.peligro {
+    background: var(--error);
+    border-color: var(--error);
+    color: var(--superficie);
+}

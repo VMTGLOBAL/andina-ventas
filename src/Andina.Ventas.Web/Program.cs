@@ -1,10 +1,15 @@
 using Andina.Ventas.Web.Components;
+using Andina.Ventas.Web.Servicios;
 
 var builder = WebApplication.CreateBuilder(args);
 
 // Add services to the container.
 builder.Services.AddRazorComponents()
     .AddInteractiveServerComponents();
+
+var urlApi = builder.Configuration["Api:Url"] ?? "http://localhost:5280";
+builder.Services.AddHttpClient<IApiVentas, ApiVentas>(c => c.BaseAddress = new Uri(urlApi.TrimEnd('/') + "/"));
+builder.Services.AddSingleton(TimeProvider.System);
 
 var app = builder.Build();
 

@@ -1,0 +1,10 @@
+.tarjeta {
+    background: var(--superficie);
+    border-radius: var(--radio-lg);
+    box-shadow: var(--sombra);
+    padding: var(--esp-5);
+}
+
+h2 {
+    margin: 0 0 var(--esp-4);
+}

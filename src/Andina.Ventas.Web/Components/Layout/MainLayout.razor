@@ -1,9 +1,29 @@
 ﻿@inherits LayoutComponentBase
+@inject NavigationManager Navegacion
 
-@Body
+@* CA-P01 *@
+<header class="barra">
+    <span class="marca">Comercial Andina</span>
+    <span class="pantalla">@actual?.Texto</span>
+</header>
+
+<div class="cuerpo">
+    <MenuPrincipal Actual="@actual?.Clave" />
+    <main class="contenido">
+        @Body
+    </main>
+</div>
 
 <div id="blazor-error-ui" data-nosnippet>
     Ocurrió un error inesperado.
     <a href="." class="reload">Recargar</a>
     <span class="dismiss">🗙</span>
 </div>
+
+@code {
+    OpcionMenu? actual;
+
+    // El layout es estático: cada navegación lo vuelve a pintar con la dirección nueva.
+    protected override void OnParametersSet() =>
+        actual = OpcionMenu.DeRuta(Navegacion.ToBaseRelativePath(Navegacion.Uri));
+}
