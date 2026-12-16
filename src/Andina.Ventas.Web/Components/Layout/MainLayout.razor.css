@@ -9,8 +9,39 @@
 }
 
 .marca {
+    display: flex;
+    align-items: center;
+    gap: var(--esp-3);
     font-size: var(--t-lg);
-    font-weight: bold;
+    font-weight: 700;
+}
+
+.logo {
+    display: grid;
+    place-items: center;
+    width: var(--esp-6);
+    height: var(--esp-6);
+    border-radius: var(--radio);
+    background: var(--marca-700);
+    color: var(--superficie);
+    font-size: var(--t-base);
+}
+
+.migas {
+    display: flex;
+    gap: var(--esp-2);
+    margin-bottom: var(--esp-1);
+    font-size: var(--t-sm);
+    color: var(--texto-suave);
+}
+
+.migas a {
+    color: inherit;
+    text-decoration: none;
+}
+
+.migas a:hover {
+    text-decoration: underline;
 }
 
 .sesion {
@@ -18,6 +49,11 @@
     align-items: center;
     gap: var(--esp-3);
     margin-left: auto;
+}
+
+/* Sobre --marca-900 el contorno global no contrasta. */
+.barra ::deep :focus-visible {
+    outline-color: var(--marca-100);
 }
 
 .cuerpo {

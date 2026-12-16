@@ -8,26 +8,36 @@
 
 <PageTitle>Entrar · Comercial Andina</PageTitle>
 
-<Tarjeta>
-    <p class="empresa">Comercial Andina</p>
-    <h1>Entrar</h1>
+<h1>Entrar</h1>
+<p class="subtitulo">Usa tu usuario de Comercial Andina.</p>
 
-    <Aviso Mensaje="@error" data-prueba="error" />
-
-    <form method="post" @formname="entrar" @onsubmit="EntrarAsync">
-        <AntiforgeryToken />
-        <Campo Id="usuario" Etiqueta="Usuario">
+<form method="post" @formname="entrar" @onsubmit="EntrarAsync">
+    <AntiforgeryToken />
+    <Campo Id="usuario" Etiqueta="Usuario">
+        <Icono>
+            <svg viewBox="0 0 24 24" width="1em" height="1em" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 8a4 4 0 1 0 8 0a4 4 0 1 0-8 0M4.5 21c0-4 3.4-6.5 7.5-6.5s7.5 2.5 7.5 6.5" /></svg>
+        </Icono>
+        <ChildContent>
             <input name="Datos.Usuario" value="@Datos?.Usuario" autocomplete="username" required
                    data-prueba="usuario" @attributes="context" />
-        </Campo>
-        @* CA-12: la clave nunca se vuelve a pintar. *@
-        <Campo Id="clave" Etiqueta="Clave">
+        </ChildContent>
+    </Campo>
+    @* CA-12: la clave nunca se vuelve a pintar. *@
+    <Campo Id="clave" Etiqueta="Contraseña">
+        <Icono>
+            <svg viewBox="0 0 24 24" width="1em" height="1em" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 10.5h14V21H5zM8 10.5V7a4 4 0 0 1 8 0v3.5" /></svg>
+        </Icono>
+        <ChildContent>
             <input type="password" name="Datos.Clave" autocomplete="current-password" required
                    data-prueba="clave" @attributes="context" />
-        </Campo>
-        <Boton Tipo="submit" data-prueba="entrar">Entrar</Boton>
-    </form>
-</Tarjeta>
+        </ChildContent>
+    </Campo>
+    <Boton Tipo="submit" data-prueba="entrar">Entrar</Boton>
+</form>
+
+<div class="error-caja">
+    <Aviso Mensaje="@error" data-prueba="error" />
+</div>
 
 @code {
     public sealed class Credenciales

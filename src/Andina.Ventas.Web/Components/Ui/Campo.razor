@@ -1,7 +1,17 @@
 @* El control va como contenido y recibe su id y su aria-describedby: <input @attributes="context" />. *@
 <div class="campo">
     <label for="@Id">@Etiqueta</label>
-    @ChildContent(AtributosControl)
+    @if (Icono is not null)
+    {
+        <div class="campo-control">
+            <span class="campo-icono" aria-hidden="true">@Icono</span>
+            @ChildContent(AtributosControl)
+        </div>
+    }
+    else
+    {
+        @ChildContent(AtributosControl)
+    }
     @if (Error is not null)
     {
         <p id="@($"{Id}-error")" class="campo-error">@Error</p>
@@ -17,6 +27,7 @@
     [Parameter, EditorRequired] public string Etiqueta { get; set; } = "";
     [Parameter] public string? Ayuda { get; set; }
     [Parameter] public string? Error { get; set; }
+    [Parameter] public RenderFragment? Icono { get; set; }
     [Parameter, EditorRequired] public RenderFragment<IReadOnlyDictionary<string, object>> ChildContent { get; set; } = default!;
 
     IReadOnlyDictionary<string, object> AtributosControl

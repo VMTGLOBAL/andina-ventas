@@ -1,5 +1,110 @@
 .entrada {
-    max-width: calc(var(--esp-8) * 8);
-    margin: 0 auto;
+    display: grid;
+    grid-template-columns: 54% 1fr;
+    min-height: 100vh;
+    background: var(--superficie);
+}
+
+.panel {
+    position: relative;
+    isolation: isolate;
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+    padding: var(--esp-8);
+    background: var(--marca-900);
+    color: var(--superficie);
+}
+
+/* Círculos decorativos, detrás del texto. */
+.panel::before,
+.panel::after {
+    content: "";
+    position: absolute;
+    z-index: -1;
+    aspect-ratio: 1;
+    border-radius: 50%;
+    background: var(--acento-600);
+}
+
+.panel::before {
+    width: 60%;
+    top: -15%;
+    right: -12%;
+}
+
+.panel::after {
+    width: 37%;
+    bottom: -12%;
+    left: -11%;
+    opacity: .7;
+}
+
+.panel p {
+    margin: 0;
+}
+
+.marca {
+    display: flex;
+    align-items: center;
+    gap: var(--esp-3);
+    font-size: var(--t-xl);
+    font-weight: 700;
+}
+
+.logo {
+    display: grid;
+    place-items: center;
+    width: var(--esp-6);
+    height: var(--esp-6);
+    border-radius: var(--radio);
+    background: var(--superficie);
+    color: var(--marca-900);
+    font-size: var(--t-base);
+}
+
+.mensaje {
+    display: flex;
+    flex-direction: column;
+    gap: var(--esp-5);
+    max-width: 430px;
+    margin: auto 0;
+}
+
+.titular {
+    font-size: var(--t-2xl);
+    font-weight: 700;
+    line-height: 1.2;
+}
+
+.apoyo {
+    color: var(--marca-100);
+    line-height: 1.5;
+}
+
+.version {
+    font-size: var(--t-sm);
+    color: var(--marca-100);
+}
+
+.formulario {
+    display: flex;
+    align-items: center;
+    justify-content: center;
     padding: var(--esp-8) var(--esp-4);
+}
+
+.caja {
+    width: 100%;
+    max-width: 400px;
+}
+
+@media (max-width: 900px) {
+    .entrada {
+        grid-template-columns: 1fr;
+    }
+
+    .panel {
+        display: none;
+    }
 }

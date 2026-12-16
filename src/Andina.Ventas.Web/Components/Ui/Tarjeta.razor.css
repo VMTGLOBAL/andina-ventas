@@ -5,12 +5,17 @@
     padding: var(--esp-5);
 }
 
+.compacta {
+    padding: var(--esp-2);
+}
+
 h2 {
     margin: 0 0 var(--esp-4);
 }
 
 @media print {
-    .tarjeta {
+    .tarjeta,
+    .compacta {
         padding: 0;
         border-radius: 0;
     }

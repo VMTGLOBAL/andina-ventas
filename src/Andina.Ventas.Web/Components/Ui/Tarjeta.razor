@@ -1,4 +1,4 @@
-<section class="tarjeta" @attributes="Atributos">
+<section class="tarjeta @(Compacta ? "compacta" : null)" @attributes="Atributos">
     @if (Titulo is not null)
     {
         <h2>@Titulo</h2>
@@ -8,6 +8,9 @@
 
 @code {
     [Parameter] public string? Titulo { get; set; }
+
+    /// Para una tarjeta que solo contiene una Tabla.
+    [Parameter] public bool Compacta { get; set; }
     [Parameter] public RenderFragment? ChildContent { get; set; }
 
     [Parameter(CaptureUnmatchedValues = true)] public Dictionary<string, object>? Atributos { get; set; }

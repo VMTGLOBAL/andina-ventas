@@ -1,0 +1,8 @@
+.numero {
+    font-weight: 600;
+    text-decoration: none;
+}
+
+.numero:hover {
+    text-decoration: underline;
+}

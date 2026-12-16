@@ -5,6 +5,7 @@ Fuente: menú de ventas del legado (`app/sales/`), `docs/contrato-api.md` y el d
 Revisión del 2026-12-12: se agregan la pantalla `/entrar`, `salir` y `usuario-actual` (sus criterios están en `specs/acceso.md`), el botón `entregar` (CA-P18) y el estado «Entregado»; CA-P17 ya tiene su ruta en el contrato.
 Revisión del 2026-12-14: la impresión replica al legado (CA-P14 y CA-P15): precio guardado, descuento, unidad y subtotal como suma de las líneas.
 Segunda revisión del 2026-12-14: el detalle del pedido muestra la fecha de entrega (CA-P19).
+Revisión del 2026-12-16: el aspecto pasa a seguir los frames de Figma (ver «Diseño elegido»). No cambian criterios, rutas ni `data-prueba`.
 
 ## Qué hace hoy el legado
 El vendedor entra a un menú con unas 40 opciones de ventas, reportes y configuración. Para facturar usa «Direct Invoice», que crea el pedido, la entrega y la factura en una sola pantalla que se recarga por AJAX cada vez que cambia una lista. Los montos salen con el formato de la configuración de la empresa. Para imprimir, los enlaces «Print This Order» y «Print Sales Invoice» llaman a `reporting/prn_redirect.php`, que arma un PDF con TCPDF (`reporting/rep109.php` para el pedido y `reporting/rep107.php` para la factura): datos de la empresa, número, fecha, cliente, una fila por producto con código, descripción, cantidad, precio e importe, y al pie subtotal, IVA y total.
@@ -76,10 +77,41 @@ Los mismos escenarios de `tests/Andina.Ventas.Paridad/escenarios.json`, ahora he
 | Impresión con PDF armado en el servidor con TCPDF | `reporting/rep107.php`, `rep109.php` y `reporting/includes/pdf_report.inc` | Una página Blazor con CSS de impresión; el PDF lo hace el navegador («Guardar como PDF») | No se porta TCPDF ni se agrega una librería de PDF; el contenido se prueba con Playwright igual que las pantallas |
 
 ## Diseño elegido
-Lienzo de `/design`: https://claude.ai/artifact/4Xgye8RB6htALsX8QARy5e. Para «Nuevo pedido» se eligió la **opción B** (artboard `PedidoNuevoB`); la opción A queda descartada.
+El aspecto lo mandan dos frames de Figma, traducidos a tokens y componentes en `src/Andina.Ventas.Web/CLAUDE.md`:
+- [Entrada](https://www.figma.com/design/A5XzYfZZK93aSIeNk4D0mp/taller-frontend-viamatica--Community-?node-id=6-145) (`6:145`): pantallas sin sesión.
+- [Pedidos](https://www.figma.com/design/A5XzYfZZK93aSIeNk4D0mp/taller-frontend-viamatica--Community-?node-id=6-459) (`6:459`): todas las pantallas con barra y menú.
 
-### Común a las pantallas
-Barra superior con «Comercial Andina» y el nombre de la pantalla. Menú lateral con «Inicio», «Clientes», «Productos», «Pedidos» y «Facturas». En el contenido, el título arriba y la acción principal a su derecha; cada bloque va en una `Tarjeta`. No aplica a las de impresión.
+El lienzo de `/design` (https://claude.ai/artifact/4Xgye8RB6htALsX8QARy5e) sigue mandando en la distribución del contenido de las pantallas que Figma no dibuja; para «Nuevo pedido», la **opción B** (artboard `PedidoNuevoB`). Si el lienzo y Figma difieren en aspecto, manda Figma.
+
+### Regla para pantallas nuevas y migraciones
+- Se construyen con la estructura, los tokens y los componentes de `src/Andina.Ventas.Web/CLAUDE.md`. Una pantalla sin frame propio toma el aspecto de «Pedidos».
+- Ningún color ni tamaño se copia de Figma al código: se usa el token. Si falta uno, se agrega primero al design system.
+- Si un frame no dibuja algo que pide un criterio (como `salir` o `entregar`), manda el criterio. Si dibuja algo que ningún criterio pide, no se construye hasta que lo tenga.
+
+### Dibujado en Figma, sin criterio todavía
+No se implementa en una migración hasta que tenga su CA y, si necesita datos, su ruta en `docs/contrato-api.md`:
+- Entrada: «Recordar usuario» y el botón para ver la contraseña.
+- Barra: búsqueda global con `Ctrl K`, notificaciones, avatar y «Ventas · Matriz».
+- Menú: la sección «Próximamente» (Cotizaciones, Ajustes) y la tarjeta «Corte 1 migrado».
+- Pedidos: buscador, filtro por estado con contadores, filtro por mes, columnas «Líneas» y «Acciones», y paginación.
+
+### Layout (común a las pantallas con sesión)
+Opción elegida: frame «pedidos» de Figma (`6:459`). No aplica a `/entrar` ni a las de impresión.
+- Distribución: barra superior de lado a lado, con logo y marca a la izquierda y usuario y salida a la derecha; menú lateral de 232px; contenido con migas, título y la acción principal a su derecha, y cada bloque en una `Tarjeta`.
+- Componentes: `MainLayout`, `MenuPrincipal` (opciones con icono), `Boton` secundario para salir, `Tarjeta`.
+- Títulos: «Comercial Andina»; menú «Inicio», «Clientes», «Productos», «Pedidos», «Facturas»; migas «Inicio / {pantalla}».
+- Botones: «Salir» (Figma no lo dibuja; lo pide `salir`).
+- Errores: «No tienes permiso para esta opción» (CA-13 de `specs/acceso.md`); ante un fallo no controlado, «Ocurrió un error inesperado.» con el enlace «Recargar».
+- Estado vacío: no aplica.
+
+### Entrar (`/entrar`)
+Opción elegida: frame «entrada» de Figma (`6:145`).
+- Distribución: dos columnas; panel de marca a la izquierda y formulario centrado a la derecha, sin `Tarjeta`, con el error debajo del botón. Bajo 900px queda solo el formulario.
+- Componentes: `Campo` con icono (persona, candado), `Boton` primario a todo el ancho, `Aviso`.
+- Títulos: «Entrar», con el subtítulo «Usa tu usuario de Comercial Andina.»; etiquetas «Usuario» y «Contraseña». Panel: «Comercial Andina», «Pedidos y facturas en un solo lugar.», «El sistema de ventas migrado, con los mismos datos del legado y una cara nueva.» y, al pie, «Sistema de ventas · versión .NET 10».
+- Botones: «Entrar».
+- Errores: el mensaje del API, tal cual. Con credenciales malas, «Usuario o clave incorrectos» (CA-02 y CA-12 de `specs/acceso.md`); el texto que dibuja Figma no se usa. Sin conexión, «No se pudo conectar con el API».
+- Estado vacío: no aplica.
 
 «Sin definir» significa que el lienzo no lo dibuja.
 
@@ -104,12 +136,14 @@ Barra superior con «Comercial Andina» y el nombre de la pantalla. Menú latera
 - Botones: ninguno.
 - Estado vacío: sin definir.
 
-### Pedidos
-- Distribución: título y acción; tabla con número, cliente, fecha, estado y total.
-- Componentes: `Boton` primario, `Tarjeta`, `Tabla`, `Insignia` («Pendiente», «Facturado»), `Monto`, `EstadoVacio`.
-- Títulos: «Pedidos».
+### Pedidos (lista)
+Opción elegida: frame «pedidos» de Figma (`6:459`), sin lo que está en «Dibujado en Figma, sin criterio todavía».
+- Distribución: migas, título y acción a la derecha; debajo, una `Tarjeta` con la tabla de número (enlace al detalle), cliente, fecha, estado y total (a la derecha).
+- Componentes: `Boton` primario con icono «+», `Tarjeta`, `Tabla`, `Insignia` («Pendiente», «Entregado», «Facturado»), `Monto`, `EstadoVacio`, `Aviso`.
+- Títulos: «Pedidos»; migas «Inicio / Pedidos»; columnas «Número», «Cliente», «Fecha», «Estado», «Total».
 - Botones: «Nuevo pedido».
-- Estado vacío: «Aún no hay pedidos. Crea el primero.», con «Crea el primero» como enlace.
+- Errores: el mensaje del API en un `Aviso`; sin conexión, «No se pudo conectar con el API».
+- Estado vacío: «Aún no hay pedidos. Crea el primero.», con «Crea el primero» como enlace. Mientras carga, «Cargando…».
 
 ### Nuevo pedido (opción B)
 - Distribución: dos columnas, apiladas en pantallas angostas. Izquierda: producto, cantidad y agregar; debajo, las líneas (producto por código, cantidad, precio, importe, acción). Derecha: cliente y sus condiciones, subtotal, IVA, total y guardar.
@@ -158,7 +192,6 @@ No forman parte del diseño elegido hasta que se agreguen a `src/Andina.Ventas.W
 | 2px de relleno | Insignias | `--esp-1` (4px) |
 | 10px de relleno | Botón «Quitar» | `--esp-2` (8px) o `--esp-3` (12px) |
 | 23px de margen y 45px de interlineado | Alinear «Agregar línea»; «Última factura» | `--esp-5` (24px), `--esp-8` (48px) |
-| Filas de 48px | Líneas de «Nuevo pedido» | La regla de `Tabla` es 44px |
 | Borde de 2px | Encabezado impreso | 1px |
 | Anchos 140, 180, 240, 260, 280, 360, 520 y 560px | Columnas, campos e indicadores | No hay token de anchos |
 | Pesos 600 y 700 | Títulos, totales y botones | No hay token de peso |

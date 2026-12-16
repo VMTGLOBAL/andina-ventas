@@ -1,8 +1,16 @@
 .aviso {
+    display: flex;
+    align-items: flex-start;
+    gap: var(--esp-3);
     margin-bottom: var(--esp-4);
     padding: var(--esp-3) var(--esp-4);
-    border: 1px solid var(--error);
+    border-left: var(--esp-1) solid var(--error);
     border-radius: var(--radio);
     background: var(--error-fondo);
     color: var(--error);
+}
+
+svg {
+    flex: none;
+    font-size: var(--t-lg);
 }

@@ -14,27 +14,41 @@ ul {
 }
 
 a {
-    display: block;
+    display: flex;
+    align-items: center;
+    gap: var(--esp-3);
+    min-height: var(--esp-7);
     padding: var(--esp-2) var(--esp-3);
     border-radius: var(--radio);
     color: var(--superficie);
     text-decoration: none;
 }
 
+/* Sobre --marca-900 el contorno global no contrasta. */
+a:focus-visible {
+    outline-color: var(--marca-100);
+}
+
 a[aria-current="page"] {
     background: var(--marca-100);
     color: var(--marca-900);
-    font-weight: bold;
+    font-weight: 600;
+}
+
+svg {
+    flex: none;
+    font-size: var(--t-lg);
 }
 
 @media (max-width: 900px) {
     .menu {
         flex: 0 0 auto;
         padding: var(--esp-2);
+        overflow-x: auto;
     }
 
     ul {
         flex-direction: row;
-        flex-wrap: wrap;
+        width: max-content;
     }
 }

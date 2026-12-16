@@ -1,21 +1,23 @@
 /* Tokens del design system (src/Andina.Ventas.Web/CLAUDE.md). Ningún color, tamaño o sombra fuera de aquí. */
 :root {
-    --marca-900: #13294b;
-    --marca-700: #1f4b8f;
-    --marca-100: #e8eef8;
-    --acento-600: #0f7f73;
-    --acento-100: #e2f4f1;
+    --marca-900: #5C0A1A;
+    --marca-700: #B3122E;
+    --marca-100: #F7D9DE;
+    --acento-600: #8C0F24;
+    --acento-100: #FBEFF1;
     --texto: #1b2330;
     --texto-suave: #5a6474;
-    --borde: #d8dee8;
-    --fondo: #f5f7fa;
+    --texto-tenue: #6a6e76;
+    --borde: #EADFE1;
+    --borde-campo: #cfc3c6;
+    --fondo: #F7F3F4;
     --superficie: #ffffff;
-    --exito: #1e6b38;
-    --exito-fondo: #e5f3e9;
+    --exito: #1e6b3c;
+    --exito-fondo: #e4f3ea;
     --aviso: #7a4f00;
     --aviso-fondo: #fff3d6;
     --error: #a8231b;
-    --error-fondo: #fdebea;
+    --error-fondo: #fdecea;
     --info: #1f4b8f;
     --info-fondo: #e8eef8;
     --fuente: "Segoe UI Variable", "Segoe UI", system-ui, sans-serif;
@@ -34,7 +36,7 @@
     --esp-8: 48px;
     --radio: 8px;
     --radio-lg: 12px;
-    --sombra: 0 1px 2px rgb(19 41 75 / .08), 0 2px 8px rgb(19 41 75 / .06);
+    --sombra: 0 1px 2px rgb(92 10 26 / .08), 0 2px 8px rgb(92 10 26 / .06);
 }
 
 *,
@@ -131,7 +133,9 @@ h1:focus {
     :root {
         --texto: black;
         --texto-suave: black;
+        --texto-tenue: black;
         --borde: black;
+        --borde-campo: black;
         --fondo: white;
         --superficie: white;
         --sombra: none;

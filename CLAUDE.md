@@ -30,7 +30,7 @@ Los usuarios son los del legado: el sistema nuevo valida contra `0_users` y `0_s
 2. Cada criterio de aceptación de la spec tiene una prueba xUnit con su número (`CA-03`).
 3. Los casos dorados de `docs/casos-dorados.md` son la prueba de equivalencia con el legado. Sus escenarios están en `tests/Andina.Ventas.Paridad/escenarios.json`.
 4. El contrato HTTP está en `docs/contrato-api.md` y es la única fuente: las specs nombran sus rutas, no las repiten. El test de paridad y las pantallas lo usan tal cual. Si una spec y el contrato se contradicen, se detiene el trabajo y se corrige la spec.
-5. Las pantallas tienen su spec, `specs/pantallas.md`, con el diseño elegido en `/design` y sus atributos `data-prueba`. Incluye la impresión del pedido y de la factura (CA-P14 a CA-P16): páginas Blazor con CSS de impresión, sin portar TCPDF.
+5. Las pantallas tienen su spec, `specs/pantallas.md`, con el diseño elegido (frames de Figma, traducidos a tokens y componentes en `src/Andina.Ventas.Web/CLAUDE.md`) y sus atributos `data-prueba`. Toda pantalla nueva o migrada mantiene ese diseño. Incluye la impresión del pedido y de la factura (CA-P14 a CA-P16): páginas Blazor con CSS de impresión, sin portar TCPDF.
 6. Si el legado tiene un error, la spec dice si se replica o se corrige. Nunca se decide en el código. En esta etapa los errores de dinero se replican (decisión del 2026-12-12); lo que se corregirá después está en «Correcciones pendientes» de cada spec.
 7. Un `migrador` recibe como mucho 12 criterios por pasada. Las specs más grandes llevan la columna «Corte».
 

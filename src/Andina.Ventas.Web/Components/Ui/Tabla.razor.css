@@ -7,15 +7,18 @@
 
 .tabla ::deep th,
 .tabla ::deep td {
-    height: 44px;
+    height: var(--esp-8);
     padding: var(--esp-2) var(--esp-3);
     border-bottom: 1px solid var(--borde);
     text-align: left;
 }
 
 .tabla ::deep th {
+    height: var(--esp-7);
     font-size: var(--t-sm);
+    font-weight: 600;
     color: var(--texto-suave);
+    background: var(--acento-100);
 }
 
 .tabla ::deep .num {
@@ -26,7 +29,6 @@
 .tabla-fija ::deep thead th {
     position: sticky;
     top: 0;
-    background: var(--superficie);
 }
 
 @media (max-width: 900px) {
@@ -46,6 +48,10 @@
         height: auto;
         padding: var(--esp-2) var(--esp-1);
         font-size: var(--t-sm);
+    }
+
+    .tabla ::deep th {
+        background: var(--superficie);
     }
 
     .tabla-fija ::deep thead th {

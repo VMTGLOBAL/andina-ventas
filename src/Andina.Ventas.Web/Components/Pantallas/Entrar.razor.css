@@ -1,15 +1,18 @@
-.empresa {
-    margin: 0 0 var(--esp-2);
-    font-size: var(--t-lg);
-    font-weight: bold;
+h1 {
+    font-size: var(--t-2xl);
 }
 
-h1 {
-    margin-bottom: var(--esp-5);
+.subtitulo {
+    margin: var(--esp-2) 0 var(--esp-5);
+    color: var(--texto-suave);
 }
 
 form {
     display: flex;
     flex-direction: column;
     gap: var(--esp-4);
+}
+
+.error-caja {
+    margin-top: var(--esp-4);
 }

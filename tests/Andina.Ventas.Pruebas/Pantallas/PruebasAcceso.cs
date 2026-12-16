@@ -209,7 +209,7 @@ public class PruebasAcceso : IDisposable
         var documento = await FrontEnMemoria.DocumentoAsync(await _front.Navegador.GetAsync("/entrar"));
 
         Formularios.Revisar(documento.ChildNodes);
-        Assert.Equal(["Usuario", "Clave"], documento.QuerySelectorAll("label").Select(l => l.TextContent.Trim()));
+        Assert.Equal(["Usuario", "Contraseña"], documento.QuerySelectorAll("label").Select(l => l.TextContent.Trim()));
         Assert.Equal("password", documento.QuerySelector("[data-prueba='clave']")!.GetAttribute("type"));
         var formulario = documento.QuerySelector("[data-prueba='entrar']")!.Closest("form")!;
         Assert.Equal("post", formulario.GetAttribute("method"));

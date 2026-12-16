@@ -15,6 +15,15 @@ El usuario entra con usuario, clave y empresa (`app/access/login.php`). La clave
 - **API**: `POST /api/sesion` lee `0_users` y `0_security_roles` con `LegadoContext` y responde usuario, nombre, rol y `menu`. No guarda sesión.
 - **Web**: `/entrar` es una página de renderizado estático con un formulario (una cookie no se puede emitir desde el circuito interactivo). Llama al API por `IApiVentas`; si responde 200, emite una cookie de autenticación con el usuario, el nombre, el rol y el menú. Las demás pantallas exigen esa cookie.
 
+### Pantalla `/entrar`: diseño elegido
+Frame «entrada» de Figma (`6:145`). El detalle está en «Diseño elegido» › «Entrar» de `specs/pantallas.md`.
+- Distribución: dos columnas; panel de marca a la izquierda y formulario sin `Tarjeta` a la derecha, con el error debajo del botón.
+- Componentes: `Campo` con icono, `Boton` primario a todo el ancho, `Aviso`.
+- Títulos y etiquetas: «Entrar», «Usa tu usuario de Comercial Andina.», «Usuario», «Contraseña».
+- Botones: «Entrar». «Recordar usuario» y ver la contraseña están dibujados, pero no tienen criterio: no se implementan.
+- Errores: el mensaje del API (CA-12), que con credenciales malas es «Usuario o clave incorrectos» (CA-02); sin conexión, «No se pudo conectar con el API».
+- Estado vacío: no aplica.
+
 ## Menú según el rol
 Un área cuenta solo si está en `areas` del rol **y** su sección (el área sin el último byte: `área − área mod 256`) está en `sections`.
 

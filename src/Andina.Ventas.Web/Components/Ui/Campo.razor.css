@@ -6,19 +6,43 @@
 
 label {
     font-size: var(--t-sm);
-    color: var(--texto-suave);
+    font-weight: 600;
+    color: var(--texto);
+}
+
+.campo-control {
+    position: relative;
+}
+
+.campo-icono {
+    position: absolute;
+    top: 50%;
+    left: var(--esp-3);
+    display: flex;
+    transform: translateY(-50%);
+    font-size: var(--t-lg);
+    color: var(--texto-tenue);
+    pointer-events: none;
+}
+
+.campo .campo-control ::deep input {
+    padding-left: var(--esp-7);
 }
 
 .campo ::deep input,
 .campo ::deep select {
     width: 100%;
-    height: 40px;
+    height: 44px;
     padding: 0 var(--esp-3);
-    border: 1px solid var(--borde);
+    border: 1px solid var(--borde-campo);
     border-radius: var(--radio);
     background: var(--superficie);
     color: var(--texto);
     font: inherit;
+}
+
+.campo ::deep ::placeholder {
+    color: var(--texto-tenue);
 }
 
 .campo ::deep [aria-invalid="true"] {

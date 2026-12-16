@@ -8,8 +8,7 @@
 
 @* CA-P01 *@
 <header class="barra">
-    <span class="marca">Comercial Andina</span>
-    <span class="pantalla">@actual?.Texto</span>
+    <span class="marca"><span class="logo" aria-hidden="true">A</span>Comercial Andina</span>
     @if (usuario is not null)
     {
         <div class="sesion" data-sesion>
@@ -25,6 +24,17 @@
 <div class="cuerpo">
     <MenuPrincipal Actual="@actual?.Clave" Permitidas="usuario?.Menu() ?? []" />
     <main class="contenido">
+        @if (actual is not null)
+        {
+            <div class="migas" role="navigation" aria-label="Ruta de navegación">
+                @if (actual.Clave != "inicio")
+                {
+                    <a href="/">Inicio</a>
+                    <span aria-hidden="true">/</span>
+                }
+                <span data-miga-actual>@actual.Texto</span>
+            </div>
+        }
         <Permiso>@Body</Permiso>
     </main>
 </div>

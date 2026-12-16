@@ -1,9 +1,20 @@
 .insignia {
-    display: inline-block;
-    padding: var(--esp-1) var(--esp-2);
-    border-radius: var(--radio);
+    display: inline-flex;
+    align-items: center;
+    gap: var(--esp-2);
+    padding: var(--esp-1) var(--esp-3);
+    border-radius: var(--radio-lg);
     font-size: var(--t-sm);
+    font-weight: 600;
     white-space: nowrap;
+}
+
+.insignia::before {
+    content: "";
+    width: var(--esp-2);
+    height: var(--esp-2);
+    border-radius: 50%;
+    background: currentColor;
 }
 
 .aviso {

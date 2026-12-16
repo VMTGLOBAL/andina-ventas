@@ -21,7 +21,7 @@ public class PruebasMenu : ContextoPantalla
         var cut = Render<MainLayout>(p => p.Add(l => l.Body, (RenderFragment)(b => b.AddContent(0, "contenido"))));
 
         Assert.Contains("Comercial Andina", cut.Find("header").TextContent);
-        Assert.Contains(pantalla, cut.Find("header").TextContent);
+        Assert.Equal(pantalla, cut.Find(".migas [data-miga-actual]").TextContent);
         Assert.Equal(
             ["menu-inicio", "menu-clientes", "menu-productos", "menu-pedidos", "menu-facturas"],
             cut.FindAll("nav a").Select(a => a.GetAttribute("data-prueba")));

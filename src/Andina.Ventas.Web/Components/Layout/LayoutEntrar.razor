@@ -1,6 +1,18 @@
 @inherits LayoutComponentBase
 
 @* Sin menú ni barra: todavía no hay sesión. *@
-<main class="entrada">
-    @Body
-</main>
+<div class="entrada">
+    <aside class="panel">
+        <p class="marca"><span class="logo" aria-hidden="true">A</span>Comercial Andina</p>
+        <div class="mensaje">
+            <p class="titular">Pedidos y facturas en un solo lugar.</p>
+            <p class="apoyo">El sistema de ventas migrado, con los mismos datos del legado y una cara nueva.</p>
+        </div>
+        <p class="version">Sistema de ventas · versión .NET 10</p>
+    </aside>
+    <main class="formulario">
+        <div class="caja">
+            @Body
+        </div>
+    </main>
+</div>

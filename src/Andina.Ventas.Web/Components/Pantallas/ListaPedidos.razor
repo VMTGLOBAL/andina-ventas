@@ -5,12 +5,12 @@
 @* Con la lista vacía, «nuevo-pedido» es el enlace del estado vacío. *@
 <div class="titulo-pantalla">
     <h1>Pedidos</h1>
-    <Boton Href="/pedidos/nuevo" data-prueba="@(SinPedidos ? null : "nuevo-pedido")">Nuevo pedido</Boton>
+    <Boton Href="/pedidos/nuevo" data-prueba="@(SinPedidos ? null : "nuevo-pedido")"><svg viewBox="0 0 24 24" width="1em" height="1em" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14" /></svg>Nuevo pedido</Boton>
 </div>
 
 <Aviso Mensaje="@error" />
 
-<Tarjeta>
+<Tarjeta Compacta="@(pedidos is { Count: > 0 })">
     @if (pedidos is null)
     {
         @if (!cargada)
@@ -33,7 +33,7 @@
                 <th scope="col" class="num">Total</th>
             </Encabezado>
             <Fila Context="pedido">
-                <td><a href="@Rutas.Pedido(pedido.Numero)">@pedido.Numero</a></td>
+                <td><a class="numero" href="@Rutas.Pedido(pedido.Numero)">@pedido.Numero</a></td>
                 <td>@pedido.NombreCliente</td>
                 <td>@Formato.Fecha(pedido.Fecha)</td>
                 <td><Insignia Texto="@pedido.Estado" /></td>
