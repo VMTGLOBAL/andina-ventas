@@ -20,9 +20,18 @@ public sealed class NuevoContext(DbContextOptions<NuevoContext> opciones) : DbCo
     public DbSet<Pedido> Pedidos => Set<Pedido>();
     public DbSet<Entrega> Entregas => Set<Entrega>();
     public DbSet<Factura> Facturas => Set<Factura>();
+    public DbSet<FilaClave> Claves => Set<FilaClave>();
 
     protected override void OnModelCreating(ModelBuilder modelo)
     {
+        modelo.Entity<FilaClave>(e =>
+        {
+            e.ToTable("clave_usuario").HasKey(x => x.Usuario);
+            e.Property(x => x.Usuario).HasColumnName("usuario").HasMaxLength(60);
+            e.Property(x => x.Hash).HasColumnName("hash").HasMaxLength(256);
+            e.Property(x => x.HuellaLegado).HasColumnName("huella_legado").HasMaxLength(256);
+        });
+
         modelo.Entity<Numeracion>(e =>
         {
             e.ToTable("numeracion").HasKey(x => x.Tipo);

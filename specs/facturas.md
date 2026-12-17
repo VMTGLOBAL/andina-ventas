@@ -2,6 +2,7 @@
 
 Estado: Aprobada
 Fuente: inventario del explorador del 2026-12-12 (`docs/inventario/facturas.md`) y `docs/contrato-api.md`
+Revisión del 2026-12-16: se agrega CA-13 (total 0) y F-07 pasa a corregirse (CA-43 de `specs/pedidos.md`).
 
 ## Qué hace hoy el legado
 La factura sale de una entrega (`app/sales/customer_invoice.php:110-139`) o de la «factura directa» (`app/sales/sales_order_entry.php:67-69`), que crea de una vez el pedido, la entrega y la factura (`app/sales/includes/cart_class.inc:303-322`). `write_sales_invoice` guarda la cabecera en `debtor_trans` (tipo 10), las líneas y el IVA en `trans_tax_details` (`app/sales/includes/db/sales_invoice_db.inc:15-222`). El número sale del patrón `001-001-{000000001}` más el mayor existente (`app/includes/references.inc:175-190`). Facturar no cambia el pedido: sube `qty_done` de la entrega; el pedido no tiene columna de estado.
@@ -26,6 +27,7 @@ La factura sale de una entrega (`app/sales/customer_invoice.php:110-139`) o de l
 | CA-10 | Facturas de varias fechas | `GET /api/facturas` | De la más nueva a la más vieja, con número, pedido, nombre del cliente, fecha y total | 1 |
 | CA-11 | Una factura guardada | `GET /api/facturas/{numero}` | Lo de la lista más subtotal, IVA, `estadoPedido` y líneas; 404 si no existe | 1 |
 | CA-12 | Dos facturas pedidas a la vez | Se guardan | Ninguna repite número: el número es único en `andina_nuevo` y la segunda reintenta con el siguiente | 2 |
+| CA-13 | Un pedido Pendiente o Entregado cuyo total es 0 o menor, por ejemplo uno guardado antes de CA-44 de `specs/pedidos.md` | Se factura | 422 con «El total debe ser mayor que 0»; no se crea la factura ni la entrega automática, no se consume ningún número y el pedido conserva su estado | 1 |
 
 ## Casos dorados
 De `docs/casos-dorados.md`. Son los escenarios de `tests/Andina.Ventas.Paridad/escenarios.json`.
@@ -48,7 +50,7 @@ Decisiones aprobadas el 2026-12-12.
 | F-04. El legado no ve los números del sistema nuevo y puede repetirlos | Los dos numeran por separado | Replicar | Ya está en «Correcciones pendientes» de `specs/pedidos.md` (D-08) |
 | F-05. El número de una factura anulada se puede reutilizar (S3) | `app/includes/references.inc:183` | Replicar | Sin efecto: anular queda fuera |
 | F-06. Con IVA incluido, `ov_gst` = 0 y el IVA va solo en `trans_tax_details` (R13, S2) | Facturas 3 y 4 | Corregir: la factura nueva guarda su IVA en un solo campo | Solo cambia dónde se guarda; el valor es el mismo (4.08) |
-| F-07. Cliente en espera: el aviso llega después de procesar; no impide facturar (S1) | `app/sales/customer_invoice.php:355`, `:505-511` | Replicar: al facturar no se revisa el bloqueo | El bloqueo ya se revisa al crear el pedido (CA-08 de la base común) |
+| F-07. Cliente en espera: el aviso llega después de procesar; no impide facturar (S1) | `app/sales/customer_invoice.php:355`, `:505-511` | Corregir (2026-12-16): se vuelve a revisar el bloqueo al facturar | El cliente se puede bloquear después de creado el pedido. CA-43 de `specs/pedidos.md` |
 | F-08. `sales_order_details.invoiced` nunca se actualiza (S6) | Datos: 0 en todas las líneas | Corregir | No se usa ese campo; el estado del pedido lo reemplaza |
 | F-09. La factura mueve stock (por su entrega) y genera asientos contables | `app/sales/includes/db/sales_invoice_db.inc:136-186`; `0_stock_moves` | Fuera de alcance | No se puede escribir en `fa_legado`; ver «Correcciones pendientes» |
 | F-10. Solo se valida stock en la entrega y en la factura directa (R12) | `app/sales/includes/cart_class.inc:581-586` | Corte 2, junto con CA-17 de pedidos | El flujo feliz no lo necesita |

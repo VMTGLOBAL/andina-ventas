@@ -7,7 +7,7 @@ public sealed class ServicioPedidos(IRepositorioClientes clientes, IRepositorioP
     public async Task<Resultado<Pedido>> CrearAsync(SolicitudPedido solicitud, CancellationToken ct = default)
     {
         var calculo = await CalcularAsync(solicitud, ct);
-        if (!calculo.Exito) return Resultado<Pedido>.Falla(calculo.Error);
+        if (!calculo.Exito) return calculo.ComoFalla<Pedido>();
 
         var (cliente, sucursal, lineas, totales) = calculo.Valor;
         var fecha = DateOnly.FromDateTime(reloj.GetLocalNow().DateTime); // CA-13
@@ -40,6 +40,10 @@ public sealed class ServicioPedidos(IRepositorioClientes clientes, IRepositorioP
     {
         static Resultado<PedidoCalculado> Rechazo(string mensaje) => Resultado<PedidoCalculado>.Falla(mensaje);
 
+        // CA-39 y CA-40: antes que cualquier regla de negocio. Una línea nula se rechaza abajo (CA-16).
+        if (solicitud.Lineas?.Any(l => l is not null && !CantidadAdmitida(l.Cantidad)) == true)
+            return Resultado<PedidoCalculado>.PeticionMala("La cantidad debe ser mayor que 0 y no pasar de 1000");
+
         // CA-13
         if (string.IsNullOrWhiteSpace(solicitud.Cliente)) return Rechazo("Falta el cliente");
         // CA-16
@@ -59,15 +63,11 @@ public sealed class ServicioPedidos(IRepositorioClientes clientes, IRepositorioP
         var lineas = new List<LineaDocumento>();
         foreach (var pedida in pedidas)
         {
-            // CA-16
+            // CA-16 y CA-41
             if (pedida?.Producto is not { } codigo || await productos.BuscarAsync(codigo, ct) is not { } producto)
                 return Rechazo("El producto no existe");
 
-            // CA-15
-            if (pedida.Cantidad is not { } cantidad || cantidad < 0) return Rechazo("La cantidad no es válida");
-            if (pedida.Descuento is < 0 or > 1) return Rechazo("El descuento debe estar entre 0 y 100 %");
-
-            var linea = Linea(cliente, producto, cantidad, pedida);
+            var linea = Linea(cliente, producto, pedida.Cantidad!.Value);
             // CA-37
             if (linea.Precio < 0 && (producto.DeInventario || !(await preferencias.LeerAsync(ct)).PreciosNegativos))
                 return Rechazo("El precio no puede ser menor que 0");
@@ -78,8 +78,15 @@ public sealed class ServicioPedidos(IRepositorioClientes clientes, IRepositorioP
         // CA-06, CA-07, CA-10, CA-11 y CA-12: las reglas de dinero son las de la calculadora.
         var totales = CalculadoraIva.Calcular(lineas.Select(l => l.Calculo), cliente.Lista.IncluyeIva,
             sucursal.Valor.Exenta);
+        // CA-44
+        if (totales.Total <= 0) return Rechazo("El total debe ser mayor que 0");
+
         return Resultado<PedidoCalculado>.Ok(new(cliente, sucursal.Valor, lineas, totales));
     }
+
+    // CA-39: mayor que 0 a los 4 decimales que se guardan. CA-40: hasta 1000, tal como llegó.
+    static bool CantidadAdmitida(decimal? cantidad) =>
+        cantidad is { } valor && valor <= 1000 && Math.Round(valor, 4, MidpointRounding.AwayFromZero) > 0;
 
     // CA-34: del más nuevo al más viejo.
     public async Task<IReadOnlyList<Pedido>> ListarAsync(CancellationToken ct = default) =>
@@ -91,10 +98,8 @@ public sealed class ServicioPedidos(IRepositorioClientes clientes, IRepositorioP
             ? Resultado<Pedido>.Ok(pedido)
             : Resultado<Pedido>.NoExiste("El pedido no existe");
 
-    // CA-25: lo que indique el vendedor; si no, el precio de la lista (CA-04 y CA-05) y el descuento
-    // del cliente (CA-08). Sin precio en la lista ni en la base, el legado propone 0.
-    static LineaDocumento Linea(Cliente cliente, Producto producto, decimal cantidad, LineaSolicitada pedida) =>
-        LineaDocumento.De(producto, cantidad,
-            pedida.Precio ?? cliente.Lista.Precio(producto) ?? 0.00m,
-            pedida.Descuento ?? cliente.Descuento);
+    // CA-42: siempre el precio de la lista (CA-04 y CA-05) y el descuento del cliente (CA-08).
+    // Sin precio en la lista ni en la base, el legado propone 0.
+    static LineaDocumento Linea(Cliente cliente, Producto producto, decimal cantidad) =>
+        LineaDocumento.De(producto, cantidad, cliente.Lista.Precio(producto) ?? 0.00m, cliente.Descuento);
 }

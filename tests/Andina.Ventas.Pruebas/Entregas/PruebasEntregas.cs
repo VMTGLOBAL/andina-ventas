@@ -134,6 +134,30 @@ public class PruebasEntregas
         Assert.Equal(porEntrega.Lineas, porFactura.Lineas);
     }
 
+    [Theory]
+    [InlineData(true, "El cliente está bloqueado")]
+    [InlineData(false, "El cliente no existe")]
+    public async Task CA08_ClienteBloqueadoOInactivoAlEntregar_Responde422YNoCreaNada(bool sigueActivo, string mensaje)
+    {
+        var pedido = await CrearPedido("3", ("MOU-INAL", 1));
+        var i = _dobles.Clientes.FindIndex(c => c.Codigo == "3");
+        var cliente = _dobles.Clientes[i];
+        if (sigueActivo) _dobles.Clientes[i] = cliente with { Bloqueado = true };
+        else _dobles.Clientes.RemoveAt(i);
+
+        var respuesta = await Entregar(pedido.Numero);
+
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, respuesta.StatusCode);
+        Assert.Equal(mensaje, await Error(respuesta));
+        Assert.Empty(_dobles.Entregas);
+        Assert.Equal(EstadoPedido.Pendiente, pedido.Estado);
+        // No se consumió número: con el cliente en regla, la entrega es la primera.
+        if (sigueActivo) _dobles.Clientes[i] = cliente;
+        else _dobles.Clientes.Insert(i, cliente);
+        Assert.Equal(HttpStatusCode.Created, (await Entregar(pedido.Numero)).StatusCode);
+        Assert.Equal("NE-000003", Assert.Single(_dobles.Entregas).Numero);
+    }
+
     // Todo va al esquema nuevo en un solo SaveChanges; el contexto del legado no interviene.
     [Fact]
     public async Task CA06_LaEntregaSoloEscribeEnElEsquemaNuevo_DeUnaVez()
@@ -167,7 +191,7 @@ public class PruebasEntregas
     }
 
     ServicioEntregas Servicio(IRepositorioEntregas entregas, IContadorDocumentos contador) =>
-        new(_dobles, entregas, new ServicioNumeracion(_dobles, contador), TimeProvider.System);
+        new(_dobles, _dobles, entregas, new ServicioNumeracion(_dobles, contador), TimeProvider.System);
 
     static NuevoContext Contexto(SaveChangesInterceptor espia) =>
         new(new DbContextOptionsBuilder<NuevoContext>()

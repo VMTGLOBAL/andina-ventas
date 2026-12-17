@@ -107,7 +107,8 @@ public sealed class NuevoWeb(IPage pagina, Configuracion cfg)
         foreach (var l in e.Lineas)
             if (!lineas.Contains($"{l.Producto}x{l.Cantidad.ToString(CultureInfo.InvariantCulture)}")) faltan.Add($"producto {l.Producto}");
         // CA-P14, CA-P15: el subtotal impreso es la suma de las líneas; con IVA incluido es el total. Lo dice el API, no la página.
-        var detalle = await pagina.APIRequest.GetAsync($"{cfg.NuevoUrl}/api/{recurso}");
+        var detalle = await pagina.APIRequest.GetAsync($"{cfg.NuevoUrl}/api/{recurso}",
+            new() { Headers = new Dictionary<string, string> { ["X-Api-Key"] = cfg.ClaveApi } });
         if (!detalle.Ok) throw new InvalidOperationException($"GET /api/{recurso} respondió {detalle.Status}.");
         var subtotalImpreso = (await detalle.JsonAsync())!.Value.GetProperty("ivaIncluido").GetBoolean() ? nuevo.Total : nuevo.Subtotal;
         foreach (var (id, valor) in new[] { ("doc-subtotal", subtotalImpreso), ("doc-iva", nuevo.Iva), ("doc-total", nuevo.Total) })

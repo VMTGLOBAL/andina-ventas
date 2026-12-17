@@ -22,6 +22,30 @@ namespace Andina.Ventas.Api.Datos.Migrations
 
             MySqlModelBuilderExtensions.AutoIncrementColumns(modelBuilder);
 
+            modelBuilder.Entity("Andina.Ventas.Api.Datos.FilaClave", b =>
+                {
+                    b.Property<string>("Usuario")
+                        .HasMaxLength(60)
+                        .HasColumnType("varchar(60)")
+                        .HasColumnName("usuario");
+
+                    b.Property<string>("Hash")
+                        .IsRequired()
+                        .HasMaxLength(256)
+                        .HasColumnType("varchar(256)")
+                        .HasColumnName("hash");
+
+                    b.Property<string>("HuellaLegado")
+                        .IsRequired()
+                        .HasMaxLength(256)
+                        .HasColumnType("varchar(256)")
+                        .HasColumnName("huella_legado");
+
+                    b.HasKey("Usuario");
+
+                    b.ToTable("clave_usuario", (string)null);
+                });
+
             modelBuilder.Entity("Andina.Ventas.Api.Datos.Numeracion", b =>
                 {
                     b.Property<int>("Tipo")

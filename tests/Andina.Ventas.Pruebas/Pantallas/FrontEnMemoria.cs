@@ -3,6 +3,7 @@ using Andina.Ventas.Web.Components;
 using Andina.Ventas.Web.Servicios;
 using AngleSharp.Html.Dom;
 using AngleSharp.Html.Parser;
+using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.DependencyInjection;
@@ -22,14 +23,24 @@ sealed class FrontEnMemoria : IDisposable
 
     public HttpClient Navegador { get; }
 
-    public FrontEnMemoria()
+    public FrontEnMemoria(string entorno = "Development", string url = "http://localhost", string? puertoHttps = null)
     {
-        _fabrica = new WebApplicationFactory<App>().WithWebHostBuilder(b => b.ConfigureTestServices(servicios =>
+        _fabrica = new WebApplicationFactory<App>().WithWebHostBuilder(b =>
         {
-            servicios.AddSingleton<IApiVentas>(Api);
-            servicios.AddSingleton<TimeProvider>(_reloj);
-        }));
-        Navegador = _fabrica.CreateClient(new WebApplicationFactoryClientOptions { AllowAutoRedirect = false });
+            b.UseEnvironment(entorno);
+            b.UseSetting("AllowedHosts", "*");
+            if (puertoHttps is not null) b.UseSetting("https_port", puertoHttps);
+            b.ConfigureTestServices(servicios =>
+            {
+                servicios.AddSingleton<IApiVentas>(Api);
+                servicios.AddSingleton<TimeProvider>(_reloj);
+            });
+        });
+        Navegador = _fabrica.CreateClient(new WebApplicationFactoryClientOptions
+        {
+            AllowAutoRedirect = false,
+            BaseAddress = new Uri(url),
+        });
     }
 
     public void Pasan(int minutos) => _reloj.Adelanto += TimeSpan.FromMinutes(minutos);

@@ -92,8 +92,8 @@ public class PruebasFacturas
         var numeracion = new ServicioNumeracion(_dobles, new ContadorDocumentos(nuevo));
         // La entrega se busca con un doble (no hay base); se guarda con el adaptador real.
         var entregas = new RepositorioEntregas(nuevo);
-        var servicio = new ServicioFacturas(_dobles, _dobles,
-            new ServicioEntregas(_dobles, entregas, numeracion, TimeProvider.System),
+        var servicio = new ServicioFacturas(_dobles, _dobles, _dobles,
+            new ServicioEntregas(_dobles, _dobles, entregas, numeracion, TimeProvider.System),
             new RepositorioFacturas(nuevo), numeracion, TimeProvider.System);
 
         var resultado = await servicio.FacturarAsync(pedido.Numero);
@@ -137,7 +137,7 @@ public class PruebasFacturas
     {
         var pedido = await CrearPedido("2", ("PAP-A4", 60));
         var i = _dobles.Clientes.FindIndex(c => c.Codigo == "2");
-        _dobles.Clientes[i] = _dobles.Clientes[i] with { Nombre = "Otro nombre", Descuento = 0.5m, Bloqueado = true };
+        _dobles.Clientes[i] = _dobles.Clientes[i] with { Nombre = "Otro nombre", Descuento = 0.5m };
         _dobles.Productos.RemoveAll(p => p.Codigo == "PAP-A4");
 
         var respuesta = await Facturar(pedido.Numero);
@@ -252,6 +252,30 @@ public class PruebasFacturas
 
         Assert.Equal(HttpStatusCode.NotFound, respuesta.StatusCode);
         Assert.Equal("La factura no existe", (await Json(respuesta)).GetProperty("error").GetString());
+    }
+
+    // Por el API ya no se puede crear uno así (CA-44 de pedidos): se guarda directamente, como los anteriores a la regla.
+    [Theory]
+    [InlineData(EstadoPedido.Pendiente, 0)]
+    [InlineData(EstadoPedido.Entregado, 0)]
+    [InlineData(EstadoPedido.Pendiente, -1.15)]
+    public async Task CA13_UnPedidoConTotalCeroOMenos_NoSeFactura(EstadoPedido estado, double total)
+    {
+        var pedido = new Pedido
+        {
+            Numero = "PED-00039", Cliente = "3", NombreCliente = "Hotel Mirador del Pacífico", Sucursal = "3",
+            Fecha = new DateOnly(2026, 12, 16), Estado = estado, IvaIncluido = true, Exento = false,
+            SumaLineas = (decimal)total, Subtotal = (decimal)total, Iva = 0m, Total = (decimal)total, Lineas = [],
+        };
+        _dobles.Guardados.Add(pedido);
+
+        var respuesta = await Facturar(pedido.Numero);
+
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, respuesta.StatusCode);
+        Assert.Equal("El total debe ser mayor que 0", (await Json(respuesta)).GetProperty("error").GetString());
+        Assert.Empty(_dobles.Facturas);
+        Assert.Empty(_dobles.Entregas);
+        Assert.Equal(estado, pedido.Estado);
     }
 
     sealed class EspiaDeGuardado : SaveChangesInterceptor

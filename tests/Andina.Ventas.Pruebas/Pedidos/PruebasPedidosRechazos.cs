@@ -54,24 +54,7 @@ public class PruebasPedidosRechazos
     [InlineData("""{ "cliente": "3", "lineas": [] }""")]
     public Task CA14_SinLineas_SeRechaza(string json) => Rechaza(json, "El pedido no tiene líneas");
 
-    [Theory]
-    [InlineData("""{ "producto": "MOU-INAL", "cantidad": -1 }""", "La cantidad no es válida")]
-    [InlineData("""{ "producto": "MOU-INAL" }""", "La cantidad no es válida")]
-    [InlineData("""{ "producto": "MOU-INAL", "cantidad": 1, "descuento": -0.01 }""", "El descuento debe estar entre 0 y 100 %")]
-    [InlineData("""{ "producto": "MOU-INAL", "cantidad": 1, "descuento": 1.01 }""", "El descuento debe estar entre 0 y 100 %")]
-    public Task CA15_CantidadODescuentoFueraDeRango_SeRechaza(string linea, string mensaje) =>
-        Rechaza($$"""{ "cliente": "3", "lineas": [ {{linea}} ] }""", mensaje);
-
-    [Theory]
-    [InlineData(0)]
-    [InlineData(1)]
-    public async Task CA15_LosExtremosDelDescuentoSeAceptan(int descuento)
-    {
-        var (codigo, _) = await Enviar(
-            $$"""{ "cliente": "3", "lineas": [ { "producto": "MOU-INAL", "cantidad": 1, "descuento": {{descuento}} } ] }""");
-
-        Assert.Equal(HttpStatusCode.Created, codigo);
-    }
+    // CA-15 quedó reemplazado por CA-39, CA-40 y CA-42: sus pruebas están en PruebasPedidosReglasApi.
 
     [Theory]
     [InlineData($$"""{ "cliente": "99", "lineas": {{UnaLinea}} }""", "El cliente no existe")]
@@ -93,31 +76,6 @@ public class PruebasPedidosRechazos
         Assert.Equal(196.55m, Assert.Single(Assert.Single(_dobles.Guardados).Lineas).Precio);
     }
 
-    [Fact]
-    public async Task CA25_PrecioYDescuentoIndicados_SeUsan()
-    {
-        // Cliente 2: sin indicarlos serían 45,89 × 0,9 = 41,30 y 5 %.
-        await Enviar("""
-            { "cliente": "2", "lineas": [
-              { "producto": "TON-85A", "cantidad": 2, "precio": 40, "descuento": 0.1 },
-              { "producto": "TON-85A", "cantidad": 2 } ] }
-            """);
-
-        var pedido = Assert.Single(_dobles.Guardados);
-        Assert.Equal([(40.00m, 0.1m, 72.00m), (41.30m, 0.05m, 78.47m)],
-            pedido.Lineas.Select(l => (l.Precio, l.Descuento, l.Importe)));
-        Assert.Equal(150.47m, pedido.SumaLineas);
-    }
-
-    [Fact]
-    public async Task CA25_PrecioIndicadoEnListaConIva_VaConElIvaDentro()
-    {
-        await Enviar("""{ "cliente": "3", "lineas": [ { "producto": "MOU-INAL", "cantidad": 1, "precio": 11.50 } ] }""");
-
-        var pedido = Assert.Single(_dobles.Guardados);
-        Assert.Equal((10.00m, 1.50m, 11.50m), (pedido.Subtotal, pedido.Iva, pedido.Total));
-    }
-
     [Theory]
     [InlineData("", "10", false, 1.95)]
     [InlineData(""" "sucursal": "11", """, "11", true, 0.00)]
@@ -133,8 +91,14 @@ public class PruebasPedidosRechazos
     public Task CA25_UnaSucursalQueNoEsDelCliente_SeRechaza() =>
         Rechaza($$"""{ "cliente": "3", "sucursal": "11", "lineas": {{UnaLinea}} }""", "La sucursal no existe");
 
-    static string ConPrecio(string producto) =>
-        $$"""{ "cliente": "3", "lineas": [ { "producto": "{{producto}}", "cantidad": 1, "precio": -1 } ] }""";
+    /// Le pone -1 de precio de lista al producto y lo pide junto a otro, para que el total siga siendo mayor que 0.
+    string ConPrecio(string producto)
+    {
+        var i = _dobles.Productos.FindIndex(p => p.Codigo == producto);
+        _dobles.Productos[i] = new Producto(producto, $"Descripción de {producto}", "und", 0.15m,
+            [new PrecioProducto(1, -1m)], producto != "SRV-INST");
+        return $$"""{ "cliente": "3", "lineas": [ { "producto": "{{producto}}", "cantidad": 1 }, { "producto": "LAP-14", "cantidad": 1 } ] }""";
+    }
 
     [Fact]
     public Task CA37_PrecioNegativoEnUnArticuloDeInventario_SeRechaza() =>
@@ -146,7 +110,7 @@ public class PruebasPedidosRechazos
         var (codigo, _) = await Enviar(ConPrecio("SRV-INST"));
 
         Assert.Equal(HttpStatusCode.Created, codigo);
-        Assert.Equal(-1.00m, Assert.Single(Assert.Single(_dobles.Guardados).Lineas).Precio);
+        Assert.Equal(-1.00m, Assert.Single(_dobles.Guardados).Lineas[0].Precio);
     }
 
     [Fact]

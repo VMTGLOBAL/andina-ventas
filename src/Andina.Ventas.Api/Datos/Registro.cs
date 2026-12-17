@@ -36,6 +36,8 @@ public static class Registro
         servicios.AddScoped<IReferenciasLegado, ReferenciasLegado>();
         servicios.AddScoped<IPreferenciasLegado, PreferenciasLegado>();
         servicios.AddScoped<IRepositorioUsuarios, RepositorioUsuarios>();
+        servicios.AddScoped<IRepositorioClaves, RepositorioClaves>();
+        servicios.AddSingleton<IHasherClaves, HasherClaves>();
         servicios.AddScoped<ServicioAcceso>();
         servicios.AddScoped<IContadorDocumentos, ContadorDocumentos>();
         servicios.AddScoped<ServicioNumeracion>();

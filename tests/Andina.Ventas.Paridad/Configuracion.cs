@@ -11,6 +11,13 @@ public sealed class Configuracion
     public string WebUrl { get; } = Leer("WEB_URL", "http://localhost:5290").TrimEnd('/');
     public string Usuario { get; } = Leer("LEGADO_USUARIO", "alumno");
     public string Clave { get; } = Leer("LEGADO_CLAVE", "Alumno-Local-2026");
+    // La X-Api-Key del sistema nuevo (CA-18 de specs/acceso.md). Sin la variable se usa una al azar, que el test
+    // le pasa al API y al front que levanta; si los levantaste tú, define Api__Clave con la misma que usan.
+    public string ClaveApi { get; } = Leer("Api__Clave",
+        Convert.ToHexString(System.Security.Cryptography.RandomNumberGenerator.GetBytes(32)));
+    // La firma de clave_usuario (CA-28). Sin la variable se usa una al azar para el API que levanta el test.
+    public string FirmaClaves { get; } = Leer("Claves__Firma",
+        Convert.ToHexString(System.Security.Cryptography.RandomNumberGenerator.GetBytes(32)));
     // Usuario del sistema nuevo, que solo puede leer fa_legado: el test lee los resultados del legado sin poder tocarlos.
     // Con Docker toma la misma cadena que el API (ConnectionStrings__Legado), que apunta al puerto 3307.
     public string Conexion { get; } = Leer("PARIDAD_CONEXION", Leer("ConnectionStrings__Legado",

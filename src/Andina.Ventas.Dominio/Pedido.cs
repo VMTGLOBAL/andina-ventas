@@ -49,8 +49,8 @@ public sealed class Pedido
 public sealed record SolicitudPedido(string? Cliente, string? Sucursal, DateOnly? FechaEntrega,
     IReadOnlyList<LineaSolicitada?>? Lineas);
 
-/// Precio, en los términos de la lista del cliente, y Descuento son opcionales.
-public sealed record LineaSolicitada(string? Producto, decimal? Cantidad, decimal? Precio, decimal? Descuento);
+/// CA-42: no tiene precio ni descuento. Si vienen en la petición, no hay dónde leerlos.
+public sealed record LineaSolicitada(string? Producto, decimal? Cantidad);
 
 /// Un pedido calculado, todavía sin número ni guardar.
 public sealed record PedidoCalculado(Cliente Cliente, Sucursal Sucursal, List<LineaDocumento> Lineas, Totales Totales);

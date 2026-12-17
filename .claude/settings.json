@@ -52,7 +52,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "dotnet run .claude/hooks/GuardianLegado.cs",
+            "command": "dotnet run --file \"${CLAUDE_PROJECT_DIR}/.claude/hooks/GuardianLegado.cs\"",
             "timeout": 60
           }
         ]

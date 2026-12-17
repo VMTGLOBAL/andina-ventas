@@ -11,12 +11,16 @@ public static class ConfiguracionSesion
     /// Marca los puntos que, sin ser una pantalla, cuentan como actividad del usuario.
     sealed class EsActividad;
 
-    public static void AgregarSesion(this IServiceCollection servicios, IConfiguration configuracion)
+    public static void AgregarSesion(this IServiceCollection servicios, IConfiguration configuracion, IWebHostEnvironment entorno)
     {
         var minutos = configuracion.GetValue("Sesion:MinutosSinActividad", 10);
         servicios.AddAuthentication(CookieAuthenticationDefaults.AuthenticationScheme).AddCookie(opciones =>
         {
             opciones.Cookie.Name = "Andina.Sesion";
+            // CA-26: fuera de Development es Secure aunque la petición llegue por http desde un proxy.
+            opciones.Cookie.HttpOnly = true;
+            opciones.Cookie.SameSite = SameSiteMode.Lax;
+            opciones.Cookie.SecurePolicy = entorno.IsDevelopment() ? CookieSecurePolicy.SameAsRequest : CookieSecurePolicy.Always;
             opciones.LoginPath = "/entrar";
             opciones.ReturnUrlParameter = "volver";
             // CA-16: cada pantalla reinicia la cuenta; los archivos estáticos no.

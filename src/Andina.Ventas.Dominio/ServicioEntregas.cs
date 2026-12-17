@@ -1,7 +1,7 @@
 namespace Andina.Ventas.Dominio;
 
-public sealed class ServicioEntregas(IRepositorioPedidos pedidos, IRepositorioEntregas entregas,
-    ServicioNumeracion numeracion, TimeProvider reloj)
+public sealed class ServicioEntregas(IRepositorioPedidos pedidos, IRepositorioClientes clientes,
+    IRepositorioEntregas entregas, ServicioNumeracion numeracion, TimeProvider reloj)
 {
     // CA-01
     public async Task<Resultado<Entrega>> EntregarAsync(string numeroPedido, CancellationToken ct = default)
@@ -9,9 +9,14 @@ public sealed class ServicioEntregas(IRepositorioPedidos pedidos, IRepositorioEn
         // CA-05
         if (await pedidos.BuscarAsync(numeroPedido, ct) is not { } pedido)
             return Resultado<Entrega>.NoExiste("El pedido no existe");
-        // CA-04: al entregar no se revisa el bloqueo del cliente (E-07).
+        // CA-04
         if (pedido.Estado != EstadoPedido.Pendiente)
             return Resultado<Entrega>.Conflicto("El pedido ya está entregado");
+        // CA-08: el cliente pudo bloquearse o desactivarse después de crear el pedido.
+        if (await clientes.BuscarAsync(pedido.Cliente, ct) is not { } cliente)
+            return Resultado<Entrega>.Falla("El cliente no existe");
+        var admitido = cliente.ParaDocumento();
+        if (!admitido.Exito) return admitido.ComoFalla<Entrega>();
 
         var entrega = await PrepararAsync(pedido, ct);
         await entregas.GuardarAsync(ct);

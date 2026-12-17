@@ -55,6 +55,8 @@ public class PruebasEndpoints
         return new WebApplicationFactory<LegadoContext>().WithWebHostBuilder(b =>
         {
             b.UseSetting("Nuevo:Migrar", "false");
+            b.UseSetting("Api:Clave", ApiDePrueba.Clave);
+            b.UseSetting("Claves:Firma", ApiDePrueba.Firma);
             b.ConfigureTestServices(s =>
             {
                 s.AddSingleton<IRepositorioClientes>(d);
@@ -62,7 +64,7 @@ public class PruebasEndpoints
                 s.AddSingleton<IRepositorioListas>(d);
                 s.AddSingleton<IComprobadorBases>(d);
             });
-        }).CreateClient();
+        }).CreateClient().ConClave();
     }
 
     [Fact]
@@ -152,6 +154,8 @@ public class PruebasEndpoints
         var api = new WebApplicationFactory<LegadoContext>().WithWebHostBuilder(b =>
         {
             b.UseSetting("Nuevo:Migrar", "false");
+            b.UseSetting("Api:Clave", ApiDePrueba.Clave);
+            b.UseSetting("Claves:Firma", ApiDePrueba.Firma);
             b.UseSetting("ConnectionStrings:Legado", "Server=127.0.0.1;Port=1;User=x;Password=x;Database=fa_legado;Connection Timeout=2");
             b.UseSetting("ConnectionStrings:Nuevo", "Server=127.0.0.1;Port=1;User=x;Password=x;Database=andina_nuevo;Connection Timeout=2");
         }).CreateClient();

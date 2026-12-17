@@ -86,7 +86,7 @@ public class PruebasErrores
     public void CA26_ElApiUsaEsaConfiguracion()
     {
         using var fabrica = new WebApplicationFactory<LegadoContext>()
-            .WithWebHostBuilder(b => b.UseSetting("Nuevo:Migrar", "false"));
+            .WithWebHostBuilder(b => b.UseSetting("Nuevo:Migrar", "false").UseSetting("Api:Clave", ApiDePrueba.Clave).UseSetting("Claves:Firma", ApiDePrueba.Firma));
 
         Assert.True(fabrica.Services.GetRequiredService<IOptions<RouteHandlerOptions>>().Value.ThrowOnBadRequest);
     }

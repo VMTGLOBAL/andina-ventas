@@ -3,10 +3,11 @@ namespace Andina.Ventas.Dominio;
 /// Una factura con el estado actual de su pedido.
 public sealed record FacturaDetalle(Factura Factura, EstadoPedido EstadoPedido);
 
-public sealed class ServicioFacturas(IRepositorioPedidos pedidos, IRepositorioEntregas entregas,
-    ServicioEntregas servicioEntregas, IRepositorioFacturas facturas, ServicioNumeracion numeracion, TimeProvider reloj)
+public sealed class ServicioFacturas(IRepositorioPedidos pedidos, IRepositorioClientes clientes,
+    IRepositorioEntregas entregas, ServicioEntregas servicioEntregas, IRepositorioFacturas facturas,
+    ServicioNumeracion numeracion, TimeProvider reloj)
 {
-    // CA-01: al facturar no se revisa el bloqueo del cliente (F-07).
+    // CA-01
     public async Task<Resultado<Factura>> FacturarAsync(string numeroPedido, CancellationToken ct = default)
     {
         // CA-08
@@ -15,6 +16,13 @@ public sealed class ServicioFacturas(IRepositorioPedidos pedidos, IRepositorioEn
         // CA-07
         if (pedido.Estado == EstadoPedido.Facturado)
             return Resultado<Factura>.Conflicto("El pedido ya está facturado");
+        // CA-43 de specs/pedidos.md: antes de preparar la entrega o de pedir un número.
+        if (await clientes.BuscarAsync(pedido.Cliente, ct) is not { } cliente)
+            return Resultado<Factura>.Falla("El cliente no existe");
+        var admitido = cliente.ParaDocumento();
+        if (!admitido.Exito) return admitido.ComoFalla<Factura>();
+        // CA-13
+        if (pedido.Total <= 0) return Resultado<Factura>.Falla("El total debe ser mayor que 0");
 
         // CA-02 y CA-03: la entrega que ya existe o, si no hay, una nueva en la misma transacción.
         var entrega = await entregas.DelPedidoAsync(pedido.Numero, ct)

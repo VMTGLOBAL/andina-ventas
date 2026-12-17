@@ -1,9 +1,10 @@
-<Project Sdk="Microsoft.NET.Sdk.Web">
+﻿<Project Sdk="Microsoft.NET.Sdk.Web">
 
   <PropertyGroup>
     <TargetFramework>net10.0</TargetFramework>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
+    <UserSecretsId>959937b5-46e6-4c8d-8c0b-353de03d1968</UserSecretsId>
   </PropertyGroup>
 
   <!-- EF Core 9: Pomelo aún no soporta EF Core 10. -->

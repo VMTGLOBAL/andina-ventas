@@ -22,7 +22,7 @@ Valen para todos los frentes (pedidos, entregas, facturas). Replican al legado. 
 5. **Cliente exento**: IVA 0.00 y el mismo precio que los demás clientes de su lista. La exención es la del grupo de impuesto de la sucursal del documento.
 6. **Producto de tarifa 0 %**: su línea no entra en la base del IVA.
 7. `subtotal = total − IVA`.
-8. **Precio indicado por el vendedor**: está en los mismos términos que el de la lista del cliente (con IVA si la lista lo incluye).
+8. *Eliminada el 2026-12-16*: el precio no se puede indicar desde fuera, sale siempre de la lista del cliente (CA-42 de `specs/pedidos.md`).
 9. **Montos por línea**: un documento guarda y muestra `precio`, `descuento` e `importe` en los términos de su lista. No existe un precio sin IVA por línea. La suma de los importes (`sumaLineas`) es el «Sub-total» que imprime el legado y no siempre es el `subtotal` de la regla 7.
 
 ## Criterios de aceptación

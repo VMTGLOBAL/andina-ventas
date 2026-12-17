@@ -35,6 +35,9 @@ Los usuarios son los del legado: el sistema nuevo valida contra `0_users` y `0_s
 6. Si el legado tiene un error, la spec dice si se replica o se corrige. Nunca se decide en el código. En esta etapa los errores de dinero se replican (decisión del 2026-12-12); lo que se corregirá después está en «Correcciones pendientes» de cada spec.
 7. Un `migrador` recibe como mucho 12 criterios por pasada. Las specs más grandes llevan la columna «Corte».
 
+## Decisiones
+- 2026-12-16 · Claves y HTTPS (criterios CA-23 a CA-28 de `specs/acceso.md`). Las claves del legado están en MD5 sin sal. La primera vez que un usuario entra con su clave correcta, el sistema nuevo guarda en `andina_nuevo` un hash con `PasswordHasher` de ASP.NET Core Identity (PBKDF2 con sal) y desde entonces lo valida contra ese hash, no contra MD5; si su clave cambia en el legado, el hash deja de valer y se genera otro en el siguiente login. Cada hash va firmado con `Claves:Firma` (user-secrets o `Claves__Firma`), así que poder escribir en `andina_nuevo` no basta para entrar como otro. `fa_legado` no se escribe: su MD5 sigue ahí mientras viva el legado. Fuera de Development, el API y la Web usan redirección a HTTPS y HSTS, y la cookie de sesión es `Secure`, `HttpOnly` y `SameSite=Lax`.
+
 ## Stack
 - .NET 10, C#, solución `Andina.Ventas.slnx` en la raíz
 - `src/Andina.Ventas.Dominio`: entidades y reglas, sin paquetes NuGet (arquitectura hexagonal)

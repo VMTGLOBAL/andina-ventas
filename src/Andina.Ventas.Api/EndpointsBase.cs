@@ -1,3 +1,4 @@
+using System.Globalization;
 using Andina.Ventas.Dominio;
 
 namespace Andina.Ventas.Api;
@@ -33,7 +34,18 @@ public static class EndpointsBase
         api.MapGet("/clientes", async (IRepositorioClientes repo, CancellationToken ct) =>
             Results.Ok((await repo.TodosAsync(ct)).Select(ClienteDto.De)));
 
-        api.MapGet("/clientes/{codigo}", async (string codigo, IRepositorioClientes repo, CancellationToken ct) =>
+        // Se filtra en memoria: en la base los nombres están con entidades HTML.
+        api.MapGet("/clientes/buscar", async (string? texto, IRepositorioClientes repo, CancellationToken ct) =>
+        {
+            if (string.IsNullOrWhiteSpace(texto)) return Errores.PeticionMala("Falta el texto a buscar");
+
+            var comparacion = CultureInfo.GetCultureInfo("es-EC").CompareInfo;
+            return Results.Ok((await repo.TodosAsync(ct))
+                .Where(c => comparacion.IndexOf(c.Nombre, texto.Trim(), CompareOptions.IgnoreCase | CompareOptions.IgnoreNonSpace) >= 0)
+                .Select(ClienteDto.De));
+        });
+
+        api.MapGet("/clientes/{codigo}",async (string codigo, IRepositorioClientes repo, CancellationToken ct) =>
             await repo.BuscarAsync(codigo, ct) is { } cliente
                 ? Results.Ok(ClienteDto.De(cliente))
                 : Errores.NoExiste("El cliente no existe"));

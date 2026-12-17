@@ -20,7 +20,11 @@ public sealed class Entorno : IAsyncLifetime
     IBrowser? _navegador;
     readonly HttpClient _http;
 
-    public Entorno() => _http = new HttpClient { BaseAddress = new Uri(Cfg.NuevoUrl), Timeout = TimeSpan.FromSeconds(30) };
+    public Entorno()
+    {
+        _http = new HttpClient { BaseAddress = new Uri(Cfg.NuevoUrl), Timeout = TimeSpan.FromSeconds(30) };
+        _http.DefaultRequestHeaders.Add("X-Api-Key", Cfg.ClaveApi);
+    }
 
     public async Task InitializeAsync()
     {
@@ -28,10 +32,11 @@ public sealed class Entorno : IAsyncLifetime
         try
         {
             // Mismas cadenas de conexión que usaría el API levantado a mano (appsettings.json o variables de entorno).
-            _servicios.Add(await Servicio.AsegurarAsync("Andina.Ventas.Api", Cfg.NuevoUrl, Cfg.NuevoUrl + "/api/salud", [], Cfg.CarpetaResultados));
+            _servicios.Add(await Servicio.AsegurarAsync("Andina.Ventas.Api", Cfg.NuevoUrl, Cfg.NuevoUrl + "/api/salud",
+                new() { ["Api__Clave"] = Cfg.ClaveApi, ["Claves__Firma"] = Cfg.FirmaClaves }, Cfg.CarpetaResultados));
             if (Cfg.PorPantalla)
                 _servicios.Add(await Servicio.AsegurarAsync("Andina.Ventas.Web", Cfg.WebUrl, Cfg.WebUrl,
-                    new() { ["Api__Url"] = Cfg.NuevoUrl }, Cfg.CarpetaResultados));
+                    new() { ["Api__Url"] = Cfg.NuevoUrl, ["Api__Clave"] = Cfg.ClaveApi }, Cfg.CarpetaResultados));
         }
         catch (InvalidOperationException ex) { ErrorInicio = ex.Message; return; }
         ErrorInicio = await Nuevo.SaludAsync();

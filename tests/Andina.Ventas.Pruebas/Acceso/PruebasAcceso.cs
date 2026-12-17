@@ -10,6 +10,7 @@ using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Diagnostics;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace Andina.Ventas.Pruebas.Acceso;
@@ -53,15 +54,35 @@ public class PruebasAcceso
             Task.FromResult(_roles.FirstOrDefault(r => r.Id == id));
     }
 
+    sealed class Claves : IRepositorioClaves
+    {
+        readonly Dictionary<string, Andina.Ventas.Dominio.ClaveGuardada> _filas = [];
+
+        public Task<Andina.Ventas.Dominio.ClaveGuardada?> BuscarAsync(string usuario, CancellationToken ct = default) =>
+            Task.FromResult(_filas.GetValueOrDefault(usuario));
+
+        public Task GuardarAsync(string usuario, Andina.Ventas.Dominio.ClaveGuardada clave, CancellationToken ct = default)
+        {
+            _filas[usuario] = clave;
+            return Task.CompletedTask;
+        }
+    }
+
     static async Task<HttpResponseMessage> Entrar(object credenciales)
     {
         var api = new WebApplicationFactory<LegadoContext>().WithWebHostBuilder(b =>
         {
             b.UseSetting("Nuevo:Migrar", "false");
+            b.UseSetting("Api:Clave", ApiDePrueba.Clave);
+            b.UseSetting("Claves:Firma", ApiDePrueba.Firma);
             b.UseSetting("ConnectionStrings:Legado", "Server=127.0.0.1;Port=1;Database=fa_legado;Connection Timeout=2");
             b.UseSetting("ConnectionStrings:Nuevo", "Server=127.0.0.1;Port=1;Database=andina_nuevo;Connection Timeout=2");
-            b.ConfigureTestServices(s => s.AddSingleton<IRepositorioUsuarios, Usuarios>());
-        }).CreateClient();
+            b.ConfigureTestServices(s =>
+            {
+                s.AddSingleton<IRepositorioUsuarios, Usuarios>();
+                s.AddSingleton<IRepositorioClaves, Claves>();
+            });
+        }).CreateClient().ConClave();
 
         return await api.PostAsJsonAsync("/api/sesion", credenciales);
     }
@@ -160,7 +181,7 @@ public class PruebasAcceso
             .Options, "0_");
         var repositorio = new RepositorioUsuarios(legado);
 
-        await new ServicioAcceso(repositorio).EntrarAsync("vendedor", Clave);
+        await new ServicioAcceso(repositorio, new Claves(), new HasherClaves(new ConfigurationBuilder().AddInMemoryCollection([new("Claves:Firma", ApiDePrueba.Firma)]).Build())).EntrarAsync("vendedor", Clave);
         await repositorio.RolAsync(11);
 
         Assert.Equal(2, espia.Ordenes.Count);

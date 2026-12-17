@@ -14,6 +14,16 @@ public sealed class Usuario(string login, string nombre, string claveMd5, int ro
     // CA-05: el legado guarda el MD5 sin sal en hexadecimal (A-02).
     public bool ClaveCorrecta(string clave) => string.Equals(
         Convert.ToHexString(MD5.HashData(Encoding.UTF8.GetBytes(clave))), claveMd5, StringComparison.OrdinalIgnoreCase);
+
+    // CA-27 y CA-28: la huella deja de coincidir si cambia la clave en el legado o si alguien toca el hash.
+    public ClaveGuardada Guardar(string hash, IHasherClaves hasher) =>
+        new(hash, hasher.Hashear(hasher.Firmar(LoFirmado(hash))));
+
+    public bool Reconoce(ClaveGuardada guardada, IHasherClaves hasher) =>
+        hasher.Verifica(guardada.HuellaLegado, hasher.Firmar(LoFirmado(guardada.Hash)));
+
+    // Con el largo del login delante, para que dos combinaciones distintas no den el mismo texto.
+    string LoFirmado(string hash) => $"{Login.Length}:{Login}\n{claveMd5.ToLowerInvariant()}\n{hash}";
 }
 
 /// Un rol del legado: cada área pide además su sección.

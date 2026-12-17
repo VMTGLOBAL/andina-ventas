@@ -1,6 +1,11 @@
 using System.Net;
 using System.Text;
+using Andina.Ventas.Web.Components;
 using Andina.Ventas.Web.Servicios;
+using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.AspNetCore.TestHost;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace Andina.Ventas.Pruebas.Pantallas;
 
@@ -10,9 +15,11 @@ public class PruebasApiVentas
     sealed class Servidor(HttpStatusCode codigo, string json) : HttpMessageHandler
     {
         public List<(string Metodo, string Ruta, string? Cuerpo)> Peticiones { get; } = [];
+        public List<string?> Claves { get; } = [];
 
         protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage peticion, CancellationToken ct)
         {
+            Claves.Add(peticion.Headers.TryGetValues("X-Api-Key", out var valores) ? string.Join(",", valores) : null);
             Peticiones.Add((peticion.Method.Method, peticion.RequestUri!.PathAndQuery,
                 peticion.Content is null ? null : await peticion.Content.ReadAsStringAsync(ct)));
             return new HttpResponseMessage(codigo) { Content = new StringContent(json, Encoding.UTF8, "application/json") };
@@ -23,6 +30,26 @@ public class PruebasApiVentas
     {
         var servidor = new Servidor(codigo, json);
         return (new ApiVentas(new HttpClient(servidor) { BaseAddress = new Uri("http://localhost:5280/") }), servidor);
+    }
+
+    // CA-18, del lado de quien llama: el HttpClient que arma el front de verdad.
+    [Fact]
+    public async Task CA18_ElFrontMandaLaClaveDeLaConfiguracion()
+    {
+        var servidor = new Servidor(HttpStatusCode.OK, "[]");
+        using var front = new WebApplicationFactory<App>().WithWebHostBuilder(b =>
+        {
+            b.UseSetting("Api:Clave", ApiDePrueba.Clave);
+            b.UseSetting("Claves:Firma", ApiDePrueba.Firma);
+            b.ConfigureTestServices(s =>
+                s.ConfigureHttpClientDefaults(c => c.ConfigurePrimaryHttpMessageHandler(() => servidor)));
+        });
+        using var ambito = front.Services.CreateScope();
+
+        var respuesta = await ambito.ServiceProvider.GetRequiredService<IApiVentas>().ClientesAsync();
+
+        Assert.True(respuesta.Exito);
+        Assert.Equal(ApiDePrueba.Clave, Assert.Single(servidor.Claves));
     }
 
     [Fact]

@@ -11,6 +11,8 @@ public static class Errores
 
     public static IResult NoExiste(string mensaje) => Responder(StatusCodes.Status404NotFound, mensaje);
 
+    public static IResult NoAutorizado(string mensaje) => Responder(StatusCodes.Status401Unauthorized, mensaje);
+
     // CA-26
     public static IResult AHttp<T>(this Resultado<T> resultado, Func<T, IResult> exito)
     {
@@ -18,6 +20,7 @@ public static class Errores
 
         var codigo = resultado.Tipo switch
         {
+            TipoError.PeticionMala => StatusCodes.Status400BadRequest,
             TipoError.NoExiste => StatusCodes.Status404NotFound,
             TipoError.Conflicto => StatusCodes.Status409Conflict,
             TipoError.NoAutorizado => StatusCodes.Status401Unauthorized,

@@ -175,9 +175,13 @@ public sealed class DoblesVentas : IRepositorioClientes, IRepositorioProductos, 
 
     Task<PreferenciasVenta> IPreferenciasLegado.LeerAsync(CancellationToken ct) => Task.FromResult(Preferencias);
 
-    public HttpClient Api() => new WebApplicationFactory<LegadoContext>().WithWebHostBuilder(b =>
+    public HttpClient Api() => Fabrica().CreateClient().ConClave();
+
+    public WebApplicationFactory<LegadoContext> Fabrica() => new WebApplicationFactory<LegadoContext>().WithWebHostBuilder(b =>
     {
         b.UseSetting("Nuevo:Migrar", "false");
+        b.UseSetting("Api:Clave", ApiDePrueba.Clave);
+        b.UseSetting("Claves:Firma", ApiDePrueba.Firma);
         // Si faltara un doble, la prueba falla en lugar de llegar a una base real.
         b.UseSetting("ConnectionStrings:Legado", "Server=127.0.0.1;Port=1;Database=fa_legado;Connection Timeout=2");
         b.UseSetting("ConnectionStrings:Nuevo", "Server=127.0.0.1;Port=1;Database=andina_nuevo;Connection Timeout=2");
@@ -192,5 +196,5 @@ public sealed class DoblesVentas : IRepositorioClientes, IRepositorioProductos, 
             s.AddSingleton<IContadorDocumentos>(this);
             s.AddSingleton<IPreferenciasLegado>(this);
         });
-    }).CreateClient();
+    });
 }

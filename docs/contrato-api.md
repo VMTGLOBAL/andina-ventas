@@ -2,22 +2,23 @@
 
 Es la única fuente de las rutas. Lo usan las specs (que solo nombran sus rutas), el subagente `migrador`, las pantallas de `src/Andina.Ventas.Web` (por `IApiVentas`) y el test de paridad (`tests/Andina.Ventas.Paridad`). Si cambia, cambia primero aquí.
 
-Base: http://localhost:5280.
+Base: http://localhost:5280. Fuera de Development es https: por http el API responde 307 hacia https, antes de mirar `X-Api-Key` (CA-26 de `specs/acceso.md`).
 
 ## Reglas comunes
 - Montos en JSON como números con 2 decimales. Fechas en `yyyy-MM-dd`.
 - Códigos de cliente y producto iguales a los del legado (`debtor_no` y `stock_id`).
 - `numero` siempre es texto: `PED-00004`, `COT-00003`, `001-001-000000005`. Quien lo recibe no lo interpreta; en una ruta va con `Uri.EscapeDataString`.
 - `descuento` y `tarifaIva` son fracciones: `0.05` es 5 %, `0.15` es 15 %.
+- Toda ruta `/api`, salvo `GET /api/salud`, pide el encabezado `X-Api-Key` con el valor de la configuración `Api:Clave`. Sin el encabezado, o con otro valor, responde 401 con `{ "error": "No autorizado" }` (CA-18 a CA-21 de `specs/acceso.md`).
 - Errores, siempre con el cuerpo `{ "error": "mensaje" }`:
 
 | Código | Cuándo |
 |---|---|
-| 400 | La petición está mal formada: falta un parámetro o el JSON no se puede leer |
-| 401 | Usuario o clave incorrectos, o no hay sesión |
+| 400 | La petición está mal formada: falta un parámetro, el JSON no se puede leer o una cantidad está fuera de rango |
+| 401 | Falta `X-Api-Key` o no es válida; en `POST /api/sesion`, también usuario o clave incorrectos |
 | 404 | El documento, cliente o producto de la ruta no existe |
 | 409 | Conflicto de estado: el pedido ya está facturado, o la `version` enviada es anterior |
-| 422 | Regla de negocio: cliente bloqueado, producto inexistente en una línea, sin líneas, cantidad inválida, fechas |
+| 422 | Regla de negocio: cliente bloqueado, producto inexistente en una línea, sin líneas, total 0 o menor, fechas |
 
 - Un error no controlado es la excepción a ese cuerpo: fuera de Development responde 500 con `ProblemDetails` (`application/problem+json`), sin traza; en Development, la página de error detallada (CA-27 de `specs/base-comun.md`).
 
@@ -28,6 +29,7 @@ Base: http://localhost:5280.
 |---|---|---|
 | GET | `/api/salud` | 200 `{ "legado": "ok", "nuevo": "ok" }` o 503 con la base que falla |
 | GET | `/api/clientes`, `/api/clientes/{codigo}` | Clientes leídos de `fa_legado`: `codigo`, `nombre`, `lista`, `descuento`, `exento`, `bloqueado` |
+| GET | `/api/clientes/buscar?texto={texto}` | Los clientes cuyo `nombre` contiene `texto`, sin distinguir mayúsculas ni tildes, con la misma forma que `/api/clientes`; 400 si falta `texto` |
 | GET | `/api/productos`, `/api/productos/{codigo}` | Productos leídos de `fa_legado`: `codigo`, `descripcion`, `tarifaIva` |
 | GET | `/api/precios?producto={codigo}&lista={minorista\|mayorista}` | `{ "sinIva": 189.90, "iva": 28.49, "final": 218.39 }` |
 
@@ -49,7 +51,7 @@ Las listas de clientes y productos no traen los inactivos (ni los productos `no_
 { "cliente": "3", "lineas": [ { "producto": "ACE-001", "cantidad": 3 } ] }
 ```
 
-Opcionales: `sucursal` (si no viene, la sucursal por defecto del cliente), `fechaEntrega` (si no viene, la fecha del pedido más los días de entrega del legado), y `precio` y `descuento` por línea (si no vienen, el precio de la lista del cliente y su descuento). El `precio` va en los términos de la lista del cliente: con IVA si la lista lo incluye.
+Opcionales: `sucursal` (si no viene, la sucursal por defecto del cliente) y `fechaEntrega` (si no viene, la fecha del pedido más los días de entrega del legado). El precio y el descuento de cada línea son siempre los de la lista y el cliente: un `precio`, `descuento`, `subtotal`, `iva` o `total` que venga en el cuerpo se ignora.
 
 201:
 
@@ -57,7 +59,8 @@ Opcionales: `sucursal` (si no viene, la sucursal por defecto del cliente), `fech
 { "numero": "PED-00004", "estado": "Pendiente", "subtotal": 30.00, "iva": 4.50, "total": 34.50, "avisos": [] }
 ```
 
-422 si el cliente está bloqueado, un producto no existe o el precio de un artículo de inventario es menor que 0: `{ "error": "El cliente está bloqueado" }`.
+400 si a una línea le falta la cantidad, o la cantidad no es mayor que 0 o pasa de 1000: `{ "error": "La cantidad debe ser mayor que 0 y no pasar de 1000" }`.
+422 si el cliente está bloqueado, un producto no existe, el total no es mayor que 0 o el precio de lista de un artículo de inventario es menor que 0: `{ "error": "El cliente está bloqueado" }`.
 La lista de precios es la del cliente en el legado.
 
 `POST /api/pedidos/calcular` recibe lo mismo que `POST /api/pedidos`, no guarda nada y responde 200:
@@ -68,7 +71,7 @@ La lista de precios es la del cliente en el legado.
 
 Esa forma de `lineas` es la misma en el detalle del pedido y de la factura.
 
-Con los mismos datos da los mismos montos que `POST /api/pedidos`. Los errores son los mismos (422).
+Con los mismos datos da los mismos montos que `POST /api/pedidos`. Los errores son los mismos (400 y 422).
 
 Consultas del mismo frente, para las pantallas:
 
@@ -91,7 +94,7 @@ Consultas del mismo frente, para las pantallas:
 ## Frente entregas
 `POST /api/pedidos/{numero}/entrega` entrega el pedido completo.
 
-201: `{ "numero": "...", "pedido": "PED-00004", "estadoPedido": "Entregado" }`. 409 si el pedido ya está entregado o facturado; 404 si no existe.
+201: `{ "numero": "...", "pedido": "PED-00004", "estadoPedido": "Entregado" }`. 409 si el pedido ya está entregado o facturado; 404 si no existe; 422 si el cliente está bloqueado o ya no está activo.
 
 ## Frente facturas
 `POST /api/pedidos/{numero}/factura` factura el pedido completo. Si el pedido no tiene entrega, la crea primero, como la factura directa del legado.
@@ -102,7 +105,7 @@ Consultas del mismo frente, para las pantallas:
 { "numero": "001-001-000000005", "pedido": "PED-00004", "subtotal": 30.00, "iva": 4.50, "total": 34.50, "estadoPedido": "Facturado" }
 ```
 
-409 si el pedido ya está facturado; 404 si no existe.
+409 si el pedido ya está facturado; 404 si no existe; 422 si el cliente está bloqueado o ya no está activo, o si el total no es mayor que 0.
 
 | Método | Ruta | Respuesta |
 |---|---|---|

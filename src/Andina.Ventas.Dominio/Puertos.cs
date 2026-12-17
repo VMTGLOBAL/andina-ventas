@@ -46,6 +46,32 @@ public interface IRepositorioFacturas
     Task<Factura?> BuscarAsync(string numero, CancellationToken ct = default);
 }
 
+/// Lo que se guarda de un usuario en andina_nuevo: el hash de su clave y la huella del valor que tenía
+/// el legado. No es un record para que no salgan en un ToString.
+public sealed class ClaveGuardada(string hash, string huellaLegado)
+{
+    public string Hash { get; } = hash;
+    public string HuellaLegado { get; } = huellaLegado;
+}
+
+public interface IRepositorioClaves
+{
+    Task<ClaveGuardada?> BuscarAsync(string usuario, CancellationToken ct = default);
+
+    /// Guarda la clave del usuario o reemplaza la que tenía.
+    Task GuardarAsync(string usuario, ClaveGuardada clave, CancellationToken ct = default);
+}
+
+/// Hash con sal: el mismo valor da un resultado distinto cada vez.
+public interface IHasherClaves
+{
+    string Hashear(string valor);
+    bool Verifica(string hash, string valor);
+
+    /// HMAC con un secreto que no está en la base: sin él no se puede calcular (CA-28).
+    string Firmar(string valor);
+}
+
 /// Usuarios y roles del legado. Solo se consultan.
 public interface IRepositorioUsuarios
 {
