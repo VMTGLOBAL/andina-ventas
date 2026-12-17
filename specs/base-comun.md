@@ -54,6 +54,7 @@ Valen para todos los frentes (pedidos, entregas, facturas). Replican al legado. 
 | CA-24 | Un cliente, una sucursal o un producto inactivo, o un producto `no_sale` o activo fijo | Se listan, o un documento lo usa | No aparece en las listas y el documento se rechaza como si no existiera | 1 |
 | CA-25 | Los últimos del legado son `PED-00003`, `COT-00002` y `NE-000002`, y no hay ninguno en el sistema nuevo | Se pide el siguiente número de cada tipo | `PED-00004`, `COT-00003` y `NE-000003` | 1 |
 | CA-26 | Un `Resultado` en falla por dato inexistente en la ruta, conflicto de estado o regla de negocio | El API responde | 404, 409 o 422 respectivamente, con `{ "error": "mensaje" }`; una petición mal formada responde 400 | 1 |
+| CA-27 | Una excepción que nadie controla | El API responde | En Development, la página de error detallada. Fuera de Development, 500 con `ProblemDetails` (`application/problem+json`), sin el mensaje de la excepción, su tipo ni la traza | 1 |
 
 ### Pasadas del `migrador`
 | Pasada | Criterios |

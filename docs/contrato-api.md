@@ -19,6 +19,8 @@ Base: http://localhost:5280.
 | 409 | Conflicto de estado: el pedido ya está facturado, o la `version` enviada es anterior |
 | 422 | Regla de negocio: cliente bloqueado, producto inexistente en una línea, sin líneas, cantidad inválida, fechas |
 
+- Un error no controlado es la excepción a ese cuerpo: fuera de Development responde 500 con `ProblemDetails` (`application/problem+json`), sin traza; en Development, la página de error detallada (CA-27 de `specs/base-comun.md`).
+
 - Las listas leen solo `andina_nuevo`: los documentos del legado siguen en el legado.
 
 ## Base común
