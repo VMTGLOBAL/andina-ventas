@@ -1,0 +1,39 @@
+# Pipeline de andina-ventas: compila y prueba cada cambio.
+# En Azure Repos, el disparador de pull requests no se escribe aquí:
+# lo da la política de la rama main (bloque 5).
+trigger:
+  branches:
+    include: [ main ]
+
+pool:
+  vmImage: ubuntu-latest
+
+variables:
+  configuracion: Release
+
+stages:
+- stage: Compilar
+  displayName: Compilar y probar
+  jobs:
+  - job: CompilarYProbar
+    displayName: Compilar y probar
+    steps:
+    - checkout: self
+      fetchDepth: 2
+    - task: UseDotNet@2
+      displayName: .NET 10
+      inputs:
+        packageType: sdk
+        version: 10.x
+    - pwsh: dotnet restore Andina.Ventas.slnx
+      displayName: Restaurar paquetes
+    - pwsh: dotnet build Andina.Ventas.slnx --configuration $(configuracion) --no-restore
+      displayName: Compilar
+    - pwsh: dotnet test Andina.Ventas.slnx --configuration $(configuracion) --no-build --logger trx --results-directory "$(Agent.TempDirectory)/pruebas"
+      displayName: Probar
+    - task: PublishTestResults@2
+      displayName: Publicar resultados de pruebas
+      condition: succeededOrFailed()
+      inputs:
+        testResultsFormat: VSTest
+        testResultsFiles: '$(Agent.TempDirectory)/pruebas/*.trx'
