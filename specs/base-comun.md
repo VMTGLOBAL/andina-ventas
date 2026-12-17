@@ -107,5 +107,5 @@ Fallos que hoy se replican y se corregirán cuando se decida. Hasta que cambie s
 Rutas de este frente, definidas en `docs/contrato-api.md`: `GET /api/salud`, `GET /api/clientes`, `GET /api/clientes/{codigo}`, `GET /api/productos`, `GET /api/productos/{codigo}`, `GET /api/precios`.
 
 ## Datos
-- `appsettings.json` trae las cadenas de XAMPP (`ConnectionStrings:Legado` y `ConnectionStrings:Nuevo`, puerto 3306). Con Docker se cambian con variables de entorno, como dice `CLAUDE.md`: cambia solo el puerto, 3307; las bases se llaman igual.
+- `appsettings.json` trae las cadenas de XAMPP (`ConnectionStrings:Legado` y `ConnectionStrings:Nuevo`, puerto 3306) sin la clave de `andina_app`. La cadena completa se define en user-secrets o con variables de entorno, como dice `CLAUDE.md`. Con Docker cambia solo el puerto, 3307; las bases se llaman igual.
 - `LegadoContext` mapea solo las columnas que usa el sistema nuevo. Las pruebas de `tests/Andina.Ventas.Pruebas` no se conectan a la base.

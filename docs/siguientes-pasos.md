@@ -59,13 +59,14 @@ Hagan esta lista completa antes de lanzar nada. Los pasos con Docker son los del
 **Variables de usuario** (una sola vez; después cierren y abran la terminal):
 
 ```powershell
-$base = 'Server=127.0.0.1;Port=3307;User=andina_app;Password=andina-local-2026;AllowPublicKeyRetrieval=true;SslMode=None'
+$clave = Read-Host 'Clave de andina_app'
+$base = "Server=127.0.0.1;Port=3307;User=andina_app;Password=$clave;AllowPublicKeyRetrieval=true;SslMode=None"
 [Environment]::SetEnvironmentVariable('ConnectionStrings__Legado', "$base;Database=fa_legado", 'User')
 [Environment]::SetEnvironmentVariable('ConnectionStrings__Nuevo', "$base;Database=andina_nuevo", 'User')
 [Environment]::SetEnvironmentVariable('LEGADO_URL', 'http://localhost:8080/', 'User')
 ```
 
-Si tienen la variable `LEGADO_DSN`, bórrenla o que apunte a `127.0.0.1:3307/fa_legado`. Con XAMPP no necesitan estas variables: los valores por defecto usan el puerto 3306.
+Si tienen la variable `LEGADO_DSN`, bórrenla o que apunte a `127.0.0.1:3307/fa_legado`. Con XAMPP son las mismas dos cadenas, con el puerto 3306: la clave no está en `appsettings.json`.
 
 **Usuario del legado para la paridad.** `alumno` viene inactivo y, en la base que revisamos, con otra clave:
 1. Entren al legado con `admin` y abran http://localhost:8080/admin/users.php (con XAMPP, http://localhost/fa-legado-ventas/app/admin/users.php).

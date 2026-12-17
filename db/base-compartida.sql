@@ -3,7 +3,7 @@
 -- Ejecútalo conectado como root en DBeaver o HeidiSQL:
 --   XAMPP:  127.0.0.1, puerto 3306, root sin clave
 --   Docker: 127.0.0.1, puerto 3307, root con clave root (MYSQL_ROOT_PASSWORD de docker-compose.yml del legado)
--- Se puede ejecutar varias veces. Las claves son de práctica y solo valen en tu máquina.
+-- Se puede ejecutar varias veces. Antes, reemplaza <clave-de-andina_app> por la clave que elijas; no la subas al repositorio.
 -- La base del legado se llama fa_legado con XAMPP y con Docker; solo cambia el puerto.
 --
 -- Qué hace:
@@ -16,9 +16,9 @@
 CREATE DATABASE IF NOT EXISTS andina_nuevo CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
 
 -- 2. Usuario del sistema nuevo
-CREATE USER IF NOT EXISTS 'andina_app'@'localhost' IDENTIFIED BY 'andina-local-2026';
-CREATE USER IF NOT EXISTS 'andina_app'@'127.0.0.1' IDENTIFIED BY 'andina-local-2026';
-CREATE USER IF NOT EXISTS 'andina_app'@'%' IDENTIFIED BY 'andina-local-2026';
+CREATE USER IF NOT EXISTS 'andina_app'@'localhost' IDENTIFIED BY '<clave-de-andina_app>';
+CREATE USER IF NOT EXISTS 'andina_app'@'127.0.0.1' IDENTIFIED BY '<clave-de-andina_app>';
+CREATE USER IF NOT EXISTS 'andina_app'@'%' IDENTIFIED BY '<clave-de-andina_app>';
 GRANT SELECT ON fa_legado.* TO 'andina_app'@'localhost', 'andina_app'@'127.0.0.1', 'andina_app'@'%';
 GRANT ALL PRIVILEGES ON andina_nuevo.* TO 'andina_app'@'localhost', 'andina_app'@'127.0.0.1', 'andina_app'@'%';
 

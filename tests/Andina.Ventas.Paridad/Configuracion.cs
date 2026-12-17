@@ -14,7 +14,7 @@ public sealed class Configuracion
     // Usuario del sistema nuevo, que solo puede leer fa_legado: el test lee los resultados del legado sin poder tocarlos.
     // Con Docker toma la misma cadena que el API (ConnectionStrings__Legado), que apunta al puerto 3307.
     public string Conexion { get; } = Leer("PARIDAD_CONEXION", Leer("ConnectionStrings__Legado",
-        "Server=127.0.0.1;Port=3306;User=andina_app;Password=andina-local-2026;Database=fa_legado"));
+        "Server=127.0.0.1;Port=3306;User=andina_app;Database=fa_legado"));
     public string Prefijo { get; } = Prefijo_(Leer("PARIDAD_PREFIJO", "0_"));
     public string Frente { get; } = Leer("PARIDAD_FRENTE", "facturas").ToLowerInvariant();
     public string Navegador { get; } = Leer("PARIDAD_NAVEGADOR",
