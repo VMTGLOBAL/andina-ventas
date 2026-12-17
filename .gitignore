@@ -9,4 +9,4 @@ obj/
 
 # Salidas del ensayo (scripts/ensayo-completo.ps1)
 ensayo-logs/
-paridad-resultados/
+paridad-resultados/.revision/
