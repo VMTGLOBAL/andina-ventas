@@ -1,0 +1,3230 @@
+diff --git a/.claude/hooks/packages.lock.json b/.claude/hooks/packages.lock.json
+new file mode 100644
+index 0000000..4a91a8c
+--- /dev/null
++++ b/.claude/hooks/packages.lock.json
+@@ -0,0 +1,6 @@
++{
++  "version": 1,
++  "dependencies": {
++    "net10.0": {}
++  }
++}
+\ No newline at end of file
+diff --git a/.claude/settings.json b/.claude/settings.json
+index 2f11f3b..d6689b9 100644
+--- a/.claude/settings.json
++++ b/.claude/settings.json
+@@ -52,7 +52,7 @@
+         "hooks": [
+           {
+             "type": "command",
+-            "command": "dotnet run .claude/hooks/GuardianLegado.cs",
++            "command": "dotnet run --file \"${CLAUDE_PROJECT_DIR}/.claude/hooks/GuardianLegado.cs\"",
+             "timeout": 60
+           }
+         ]
+diff --git a/.gitignore b/.gitignore
+index 4fdc568..3f49553 100644
+--- a/.gitignore
++++ b/.gitignore
+@@ -9,4 +9,4 @@ obj/
+ 
+ # Salidas del ensayo (scripts/ensayo-completo.ps1)
+ ensayo-logs/
+-paridad-resultados/
+\ No newline at end of file
++paridad-resultados/.revision/
+diff --git a/CLAUDE.md b/CLAUDE.md
+index 8e8d81f..9b02115 100644
+--- a/CLAUDE.md
++++ b/CLAUDE.md
+@@ -35,6 +35,9 @@ Los usuarios son los del legado: el sistema nuevo valida contra `0_users` y `0_s
+ 6. Si el legado tiene un error, la spec dice si se replica o se corrige. Nunca se decide en el código. En esta etapa los errores de dinero se replican (decisión del 2026-12-12); lo que se corregirá después está en «Correcciones pendientes» de cada spec.
+ 7. Un `migrador` recibe como mucho 12 criterios por pasada. Las specs más grandes llevan la columna «Corte».
+ 
++## Decisiones
++- 2026-12-16 · Claves y HTTPS (criterios CA-23 a CA-28 de `specs/acceso.md`). Las claves del legado están en MD5 sin sal. La primera vez que un usuario entra con su clave correcta, el sistema nuevo guarda en `andina_nuevo` un hash con `PasswordHasher` de ASP.NET Core Identity (PBKDF2 con sal) y desde entonces lo valida contra ese hash, no contra MD5; si su clave cambia en el legado, el hash deja de valer y se genera otro en el siguiente login. Cada hash va firmado con `Claves:Firma` (user-secrets o `Claves__Firma`), así que poder escribir en `andina_nuevo` no basta para entrar como otro. `fa_legado` no se escribe: su MD5 sigue ahí mientras viva el legado. Fuera de Development, el API y la Web usan redirección a HTTPS y HSTS, y la cookie de sesión es `Secure`, `HttpOnly` y `SameSite=Lax`.
++
+ ## Stack
+ - .NET 10, C#, solución `Andina.Ventas.slnx` en la raíz
+ - `src/Andina.Ventas.Dominio`: entidades y reglas, sin paquetes NuGet (arquitectura hexagonal)
+diff --git a/azure-pipelines.yml b/azure-pipelines.yml
+new file mode 100644
+index 0000000..7c5e092
+--- /dev/null
++++ b/azure-pipelines.yml
+@@ -0,0 +1,39 @@
++# Pipeline de andina-ventas: compila y prueba cada cambio.
++# En Azure Repos, el disparador de pull requests no se escribe aquí:
++# lo da la política de la rama main (bloque 5).
++trigger:
++  branches:
++    include: [ main ]
++
++pool:
++  vmImage: ubuntu-latest
++
++variables:
++  configuracion: Release
++
++stages:
++- stage: Compilar
++  displayName: Compilar y probar
++  jobs:
++  - job: CompilarYProbar
++    displayName: Compilar y probar
++    steps:
++    - checkout: self
++      fetchDepth: 2
++    - task: UseDotNet@2
++      displayName: .NET 10
++      inputs:
++        packageType: sdk
++        version: 10.x
++    - pwsh: dotnet restore Andina.Ventas.slnx
++      displayName: Restaurar paquetes
++    - pwsh: dotnet build Andina.Ventas.slnx --configuration $(configuracion) --no-restore
++      displayName: Compilar
++    - pwsh: dotnet test Andina.Ventas.slnx --configuration $(configuracion) --no-build --logger trx --results-directory "$(Agent.TempDirectory)/pruebas"
++      displayName: Probar
++    - task: PublishTestResults@2
++      displayName: Publicar resultados de pruebas
++      condition: succeededOrFailed()
++      inputs:
++        testResultsFormat: VSTest
++        testResultsFiles: '$(Agent.TempDirectory)/pruebas/*.trx'
+\ No newline at end of file
+diff --git a/db/limpiar-pedidos-de-prueba-2026-12-16.sql b/db/limpiar-pedidos-de-prueba-2026-12-16.sql
+new file mode 100644
+index 0000000..544697e
+--- /dev/null
++++ b/db/limpiar-pedidos-de-prueba-2026-12-16.sql
+@@ -0,0 +1,78 @@
++-- Borra de andina_nuevo los cuatro pedidos creados al probar el API el 2026-12-16,
++-- con sus entregas y facturas. Es de un solo uso: no va en el commit.
++--
++--   PED-00039  cantidad 0               total 0.00
++--   PED-00040  cantidad 0               total 0.00
++--   PED-00041  precio manipulado 0.01   total 0.03
++--   PED-00042  descuento 100 %          total 0.00   facturado: 001-001-000000059
++--
++-- Un pedido solo se borra si coinciden su número, su cliente (3) y su total.
++-- No toca fa_legado. No toca la tabla numeracion: así ningún número se vuelve a usar.
++-- Las líneas no se nombran: se borran en cascada con su documento.
++--
++-- Se ejecuta por pasos, en la misma pestaña de DBeaver o HeidiSQL, como root o andina_app.
++
++USE andina_nuevo;
++
++
++-- --- PASO 1. Ver qué se va a borrar. No cambia nada. ------------------------------------
++-- Deben salir 4 filas, y solo PED-00042 con factura 001-001-000000059.
++-- Si ves otra cosa, para aquí.
++
++SELECT p.numero AS pedido, p.fecha, p.nombre_cliente, p.total,
++       e.numero AS entrega, f.numero AS factura
++FROM pedido p
++LEFT JOIN entrega e ON e.pedido = p.numero
++LEFT JOIN factura f ON f.pedido = p.numero
++WHERE p.cliente = '3'
++  AND (   (p.numero = 'PED-00039' AND p.total = 0.00)
++       OR (p.numero = 'PED-00040' AND p.total = 0.00)
++       OR (p.numero = 'PED-00041' AND p.total = 0.03)
++       OR (p.numero = 'PED-00042' AND p.total = 0.00))
++ORDER BY p.numero;
++
++
++-- --- PASO 2. Borrar, dentro de una transacción. Todavía se puede deshacer. --------------
++-- El orden importa: la factura apunta a la entrega, y las dos apuntan al pedido.
++
++START TRANSACTION;
++
++DELETE FROM factura
++WHERE pedido IN (
++    SELECT numero FROM pedido
++    WHERE cliente = '3'
++      AND (   (numero = 'PED-00039' AND total = 0.00)
++           OR (numero = 'PED-00040' AND total = 0.00)
++           OR (numero = 'PED-00041' AND total = 0.03)
++           OR (numero = 'PED-00042' AND total = 0.00)));
++
++DELETE FROM entrega
++WHERE pedido IN (
++    SELECT numero FROM pedido
++    WHERE cliente = '3'
++      AND (   (numero = 'PED-00039' AND total = 0.00)
++           OR (numero = 'PED-00040' AND total = 0.00)
++           OR (numero = 'PED-00041' AND total = 0.03)
++           OR (numero = 'PED-00042' AND total = 0.00)));
++
++DELETE FROM pedido
++WHERE cliente = '3'
++  AND (   (numero = 'PED-00039' AND total = 0.00)
++       OR (numero = 'PED-00040' AND total = 0.00)
++       OR (numero = 'PED-00041' AND total = 0.03)
++       OR (numero = 'PED-00042' AND total = 0.00));
++
++-- Así quedaría. Lo correcto: los cuatro primeros en 0 y PED-00038 en 1.
++SELECT
++  (SELECT COUNT(*) FROM pedido  WHERE numero IN ('PED-00039','PED-00040','PED-00041','PED-00042')) AS pedidos,
++  (SELECT COUNT(*) FROM entrega WHERE pedido IN ('PED-00039','PED-00040','PED-00041','PED-00042')) AS entregas,
++  (SELECT COUNT(*) FROM factura WHERE pedido IN ('PED-00039','PED-00040','PED-00041','PED-00042')) AS facturas,
++  (SELECT COUNT(*) FROM factura WHERE numero = '001-001-000000059') AS factura_59,
++  (SELECT COUNT(*) FROM pedido  WHERE numero = 'PED-00038') AS ped_00038_sigue;
++
++
++-- --- PASO 3. Decidir. Quita el "-- " de UNA de las dos líneas y ejecútala. --------------
++-- Después del COMMIT ya no se puede deshacer.
++
++-- COMMIT;
++-- ROLLBACK;
+diff --git a/docs/auditoria-seguridad.md b/docs/auditoria-seguridad.md
+new file mode 100644
+index 0000000..40f1b64
+--- /dev/null
++++ b/docs/auditoria-seguridad.md
+@@ -0,0 +1,129 @@
++# Auditoría de seguridad · OWASP Top 10:2025
++
++- **Fecha:** 2026-12-16
++- **Versión revisada:** rama `feature/Security`, commit `58f120e`
++- **Alcance:** `src/` (API, Dominio y Web), contrastado con la tabla de rutas del API. No se leyeron la carpeta del legado ni `tests/Andina.Ventas.Paridad`.
++- **Método:** lectura de código. No se levantó la aplicación, no se lanzaron peticiones, no se consultó la base ni se corrió un escáner de dependencias. Lo que se deduce del código y no se probó en ejecución está marcado **(sin probar)**.
++- **Severidad:** supone que el sistema se va a usar en una red con más gente que quien lo desarrolla. Hoy los dos proyectos escuchan en `localhost`, lo que reduce la exposición pero no cambia los hallazgos.
++
++Las rutas de archivo son relativas a `src/`.
++
++## Resumen
++
++| Riesgo | Resultado | Severidad | Hallazgo principal |
++|---|---|---|---|
++| A01 Broken Access Control | Aplica | **Alta** | El API no pide sesión ni revisa rol en ninguna ruta |
++| A02 Security Misconfiguration | Aplica | **Media** | Contraseña de la base en un `appsettings.json` versionado |
++| A03 Software Supply Chain Failures | No se puede saber leyendo el código | **Baja** | Sin lock file; el estado de CVE solo lo da un escáner |
++| A04 Cryptographic Failures | Aplica | **Alta** | Claves en MD5 sin sal y todo el tráfico en HTTP |
++| A05 Injection | No aplica | — | Acceso a datos solo por LINQ; salida codificada por Razor |
++| A06 Insecure Design | Aplica | **Alta** | Quien llama fija precio y descuento, hasta facturar en 0 |
++| A07 Authentication Failures | Aplica | **Alta** | Login sin límite de intentos; la sesión no se revalida |
++| A08 Software or Data Integrity Failures | Aplica | **Media** | El legado puede repetir números de factura ya usados por el sistema nuevo |
++| A09 Security Logging and Alerting Failures | Aplica | **Media** | No queda registro de quién factura ni de logins fallidos |
++| A10 Mishandling of Exceptional Conditions | Aplica | **Media** | Conflictos de concurrencia y desbordamientos terminan en 500 |
++
++## A01 · Broken Access Control — Aplica · Alta
++
++| # | Hallazgo | Evidencia | Severidad |
++|---|---|---|---|
++| A01.1 | La tubería del API no tiene autenticación ni autorización, y ninguna de las 15 rutas las exige. | `Andina.Ventas.Api/Program.cs:4-16` | Alta |
++| A01.2 | Cualquiera que llegue a `:5280` puede crear pedidos, entregarlos y facturarlos sin credenciales. Las `acciones` `entregar` y `facturar` del rol solo deciden si el front pinta el botón. | `Andina.Ventas.Api/EndpointsPedidos.cs:39`, `EndpointsEntregas.cs:13`, `EndpointsFacturas.cs:35`; `Andina.Ventas.Web/Components/Pantallas/DetallePedido.razor:26,33,88-89` | Alta |
++| A01.3 | Lectura anónima de la cartera de clientes (con descuento y estado de bloqueo), de todos los pedidos y de todas las facturas. | `Andina.Ventas.Api/EndpointsBase.cs:33,36`, `EndpointsPedidos.cs:49,52`, `EndpointsFacturas.cs:41,45` | Alta |
++| A01.4 | La pantalla Inicio la ve todo rol y carga pedidos y facturas: un usuario sin permiso de pedidos ni de facturas ve pedidos por facturar (cliente y total), lo facturado hoy y la última factura. | `Andina.Ventas.Dominio/Usuario.cs:30`; `Andina.Ventas.Web/Components/Pantallas/Inicio.razor:84-89` | Media |
++| A01.5 | `Permiso` deja pasar toda ruta cuyo primer segmento no esté en el menú. Las pantallas actuales están cubiertas (incluidas las de impresión), pero una pantalla nueva con otro prefijo nacería sin control de rol. | `Andina.Ventas.Web/Components/Layout/Permiso.razor:23`; `OpcionMenu.cs:16-20` | Baja |
++
++SSRF (incluido en A01 desde 2025): no se encontró. La dirección del API sale de configuración (`Andina.Ventas.Web/Program.cs:10-11`) y los valores del usuario se escapan antes de ir a la URL (`Servicios/ApiVentas.cs:60`).
++
++## A02 · Security Misconfiguration — Aplica · Media
++
++| # | Hallazgo | Evidencia | Severidad |
++|---|---|---|---|
++| A02.1 | Usuario y contraseña de `andina_app` escritos en un archivo versionado (el valor no se copia aquí). Ese usuario lee todo `fa_legado`, incluida `0_users` con los hashes de las claves. | `Andina.Ventas.Api/appsettings.json:3-4` | Media (Alta si esa contraseña se usa fuera de una máquina local) |
++| A02.2 | El API no registra un manejador de excepciones y su perfil de arranque es `Development`, donde ASP.NET Core activa la página de excepción del desarrollador: un 500 devuelve el stack trace. **(sin probar)** | `Andina.Ventas.Api/Program.cs:4-16`; `Andina.Ventas.Api/Properties/launchSettings.json:10` | Media |
++| A02.3 | `/api/salud` es anónima y dice cuál de las dos bases está caída. | `Andina.Ventas.Api/EndpointsBase.cs:23-30` | Baja |
++| A02.4 | La aplicación migra el esquema al arrancar, así que el usuario de ejecución necesita permisos de DDL. | `Andina.Ventas.Api/Datos/Registro.cs:54-60` | Baja |
++
++A favor: `AllowedHosts` está limitado a `localhost;127.0.0.1` en los dos proyectos (`Andina.Ventas.Api/appsettings.json:16`, `Andina.Ventas.Web/appsettings.json:14`).
++
++## A03 · Software Supply Chain Failures — No se puede saber leyendo el código · Baja
++
++- Las dependencias directas tienen versión fija (`Andina.Ventas.Api/Andina.Ventas.Api.csproj:11-19`), y `MySqlConnector` ya se subió a mano por una vulnerabilidad conocida de la versión transitiva (`:18-19`).
++- No hay `packages.lock.json`, `Directory.Packages.props`, `global.json` ni workflow de CI versionados: las versiones transitivas y el SDK no quedan fijados, y nada revisa vulnerabilidades de forma automática.
++- Si hoy alguna dependencia directa o transitiva tiene un CVE abierto no se puede saber leyendo. Haría falta `dotnet list Andina.Ventas.slnx package --vulnerable --include-transitive`.
++- La severidad corresponde a lo que sí se ve (ausencia de lock file y de revisión automática).
++
++## A04 · Cryptographic Failures — Aplica · Alta
++
++| # | Hallazgo | Evidencia | Severidad |
++|---|---|---|---|
++| A04.1 | Las claves se validan contra MD5 sin sal. Con lectura de `0_users`, se recuperan por fuerza bruta o tablas precalculadas. El formato es el del legado (A-02), así que no se cambia solo desde este repositorio. | `Andina.Ventas.Dominio/Usuario.cs:14-16` | Alta |
++| A04.2 | No hay TLS, redirección a HTTPS ni HSTS. La clave viaja en claro del navegador al front y del front al API, y la cookie de sesión también va por HTTP. | `Andina.Ventas.Web/Program.cs:18-25`, `Andina.Ventas.Web/Properties/launchSettings.json:8`, `Andina.Ventas.Api/Properties/launchSettings.json:8`, `Andina.Ventas.Web/Servicios/ApiVentas.cs:19` | Alta |
++| A04.3 | La cookie no fija `SecurePolicy`; el valor por defecto (`SameAsRequest`) la emite sin `Secure` cuando la petición es HTTP. | `Andina.Ventas.Web/Servicios/ConfiguracionSesion.cs:17-24` | Media |
++| A04.4 | Las cadenas de conexión no exigen TLS hacia la base. | `Andina.Ventas.Api/appsettings.json:3-4` | Baja |
++
++## A05 · Injection — No aplica
++
++No se encontró ningún punto de inyección en el código actual.
++
++- **SQL:** todas las consultas son LINQ de EF Core y salen parametrizadas; no hay `FromSql` ni `ExecuteSql` en `src/`. Ejemplos con entrada del usuario: `Andina.Ventas.Api/Datos/RepositoriosLegado.cs:42-43,99`.
++- **Nombre de tabla:** el prefijo que se interpola en `ToTable` viene de configuración y se valida con una expresión regular: `Andina.Ventas.Api/Datos/LegadoContext.cs:14-15,179`.
++- **XSS:** no hay `MarkupString` ni `AddMarkupContent`; Razor codifica la salida. Ojo a futuro: los textos del legado se decodifican de entidades HTML (`Andina.Ventas.Api/Datos/MapeoLegado.cs:11`), así que pintarlos alguna vez como HTML crudo abriría un XSS almacenado.
++- **Redirección tras el login:** `volver` se restringe a rutas locales: `Andina.Ventas.Web/Components/Pantallas/Entrar.razor:70-71`.
++
++## A06 · Insecure Design — Aplica · Alta
++
++| # | Hallazgo | Evidencia | Severidad |
++|---|---|---|---|
++| A06.1 | `precio` y `descuento` se aceptan de quien llama y ganan a los de la lista y a los del cliente, sin permiso específico ni tope comercial (`descuento` admite 1, es decir 100 %). Sumado a A01.2, un anónimo puede crear un pedido en 0 y facturarlo. Que la pantalla no muestre esos campos no lo impide. | `Andina.Ventas.Dominio/Pedido.cs:53`; `ServicioPedidos.cs:68,72,97-99` | Alta |
++| A06.2 | `cantidad` admite 0 en el API; la regla «mayor que cero» solo está en la pantalla. | `Andina.Ventas.Dominio/ServicioPedidos.cs:67`; `Andina.Ventas.Web/Components/Pantallas/NuevoPedido.razor:176` | Baja |
++| A06.3 | No hay tope de líneas por pedido ni límite de peticiones, y cada línea dispara varias consultas a la base, incluidas tablas maestras completas. `POST /api/pedidos/calcular` es anónima: un solo cuerpo grande puede ocupar la base mucho tiempo. **(sin probar)** | `Andina.Ventas.Dominio/ServicioPedidos.cs:60-63`; `Andina.Ventas.Api/Datos/RepositoriosLegado.cs:48-53`; `Andina.Ventas.Api/EndpointsPedidos.cs:44` | Media |
++| A06.4 | Entregar y facturar no revisan si el cliente fue bloqueado después de crear el pedido. Está documentado como réplica del legado (E-07, F-07); se lista para que la decisión quede a la vista. | `Andina.Ventas.Dominio/ServicioEntregas.cs:12`; `ServicioFacturas.cs:9` | Media |
++
++## A07 · Authentication Failures — Aplica · Alta
++
++| # | Hallazgo | Evidencia | Severidad |
++|---|---|---|---|
++| A07.1 | `POST /api/sesion` no tiene límite de intentos, bloqueo de cuenta ni espera: se pueden probar claves sin freno. | `Andina.Ventas.Api/EndpointsAcceso.cs:13`; `Andina.Ventas.Dominio/ServicioAcceso.cs:10-17` | Alta |
++| A07.2 | Rol, menú y acciones se copian a la cookie al entrar y no se vuelven a comprobar contra `0_users`. Desactivar a un usuario o quitarle permisos no surte efecto mientras siga usando la aplicación, porque la expiración es deslizante y no tiene tope absoluto. | `Andina.Ventas.Web/Servicios/SesionFront.cs:17-24`; `ConfiguracionSesion.cs:23-31` | Media |
++| A07.3 | «Salir» solo borra la cookie en ese navegador: no hay revocación en el servidor, así que una copia de la cookie sigue valiendo y se puede renovar. **(sin probar)** | `Andina.Ventas.Web/Servicios/ConfiguracionSesion.cs:40-48,52-54` | Media |
++| A07.4 | No hay un `RevalidatingServerAuthenticationStateProvider`. Una pestaña con el circuito de Blazor ya abierto podría seguir entregando o facturando después de cerrar sesión en otra pestaña o de que caduque la cookie. **(sin probar)** | `Andina.Ventas.Web/Program.cs:7-13`; `Andina.Ventas.Web/Components/Pantallas/DetallePedido.razor:98-118` | Media |
++
++A favor: el mensaje de error es el mismo para usuario inexistente, clave incorrecta y usuario inactivo (`Andina.Ventas.Dominio/ServicioAcceso.cs:12-17`), y login y logout validan antiforgery (`Entrar.razor:15`, `ConfiguracionSesion.cs:45`).
++
++## A08 · Software or Data Integrity Failures — Aplica · Media
++
++| # | Hallazgo | Evidencia | Severidad |
++|---|---|---|---|
++| A08.1 | El sistema nuevo numera con el mayor entre el legado y su propio contador, pero el contador vive en `andina_nuevo`. Por lo que se ve desde `src/`, nada le avisa al legado de los números ya usados, así que el legado podría emitir una factura con el mismo número. **(sin probar; no se leyó el legado)** | `Andina.Ventas.Dominio/Numeracion.cs:59-63`; `Andina.Ventas.Api/Datos/NuevoContext.cs:163-173` | Media |
++| A08.2 | `pedido.version` está declarada como token de concurrencia, pero ningún código la incrementa: el control optimista sobre el pedido no hace nada. Hoy evitan la doble entrega y la doble factura los índices únicos. Pasará a importar con el `PUT` del corte 2. | `Andina.Ventas.Api/Datos/NuevoContext.cs:50`; `Andina.Ventas.Dominio/ServicioEntregas.cs:29`; `ServicioFacturas.cs:26`; índices en `Andina.Ventas.Api/Datos/Migrations/20261214145146_Entregas.cs:74-78` y `20261214145444_Facturas.cs:86-96` | Media |
++
++No se encontró deserialización insegura (`System.Text.Json` hacia tipos concretos) ni scripts cargados de terceros (`Andina.Ventas.Web/Components/App.razor:18-20`).
++
++## A09 · Security Logging and Alerting Failures — Aplica · Media
++
++| # | Hallazgo | Evidencia | Severidad |
++|---|---|---|---|
++| A09.1 | Los logins fallidos y los exitosos no se registran, así que un ataque de fuerza bruta (A07.1) no dejaría rastro. | `Andina.Ventas.Dominio/ServicioAcceso.cs:10-20`; `Andina.Ventas.Api/EndpointsAcceso.cs:13-16` | Media |
++| A09.2 | Pedido, entrega y factura no guardan qué usuario los creó, y tampoco se escribe en el log. No se puede reconstruir quién facturó qué. | `Andina.Ventas.Dominio/Pedido.cs:31-45`, `Entrega.cs:6-14`, `Factura.cs:6-17` | Media |
++| A09.3 | El API solo escribe dos eventos propios (base que no responde y migración fallida), y `Microsoft.AspNetCore` está en `Warning`, así que las peticiones no quedan registradas. No hay alertas. | `Andina.Ventas.Api/Datos/ComprobadorBases.cs:24`; `Registro.cs:64`; `Andina.Ventas.Api/appsettings.json:12` | Baja |
++
++## A10 · Mishandling of Exceptional Conditions — Aplica · Media
++
++| # | Hallazgo | Evidencia | Severidad |
++|---|---|---|---|
++| A10.1 | El middleware de errores solo atrapa `BadHttpRequestException`. Si dos peticiones compiten por el mismo número o por el mismo pedido, la segunda lanza `DbUpdateException` o `DbUpdateConcurrencyException` y sale como 500, sin el cuerpo `{ "error" }` ni el 409 que define el contrato. **(sin probar)** | `Andina.Ventas.Api/Errores.cs:43`; `Andina.Ventas.Api/Datos/NuevoContext.cs:31,125,141,153` | Media |
++| A10.2 | `cantidad` y `precio` no tienen máximo. Valores muy grandes desbordan `decimal` al multiplicar (`OverflowException`) o exceden `decimal(18,2)` al guardar. **(sin probar)** | `Andina.Ventas.Dominio/ServicioPedidos.cs:67-72`; `CalculadoraIva.cs:8`; `Andina.Ventas.Api/Datos/NuevoContext.cs:103-107` | Media |
++| A10.3 | Un solo cliente del legado cuya lista de precios no exista hace fallar el mapeo con `KeyNotFoundException`, y con él `GET /api/clientes` entera. | `Andina.Ventas.Api/Datos/MapeoLegado.cs:35,48` | Baja |
++| A10.4 | Si falla la migración de `andina_nuevo`, el error se registra y el API arranca igual, posiblemente con un esquema a medias. Es deliberado, para que `/api/salud` responda. | `Andina.Ventas.Api/Datos/Registro.cs:53,62-65` | Baja |
++
++## Corrección a la tabla de rutas anterior
++
++El inventario de rutas previo decía que la concurrencia la cubrían «los tokens `numeracion.ultimo` y `pedido.version`, y las FK únicas». Lo de `pedido.version` no es cierto: el token existe, pero nunca cambia de valor (ver A08.2). Las otras dos protecciones sí están en el código.
++
++## Qué no cubre esta auditoría
++
++- Comportamiento en ejecución: nada de lo marcado **(sin probar)** se reprodujo.
++- CVE de dependencias (ver A03).
++- Permisos reales de los usuarios de MySQL/MariaDB, `db/`, scripts, configuración de despliegue y red.
++- El legado y `tests/Andina.Ventas.Paridad`, excluidos a pedido.
+diff --git a/docs/contrato-api.md b/docs/contrato-api.md
+index 9e4e917..58998b7 100644
+--- a/docs/contrato-api.md
++++ b/docs/contrato-api.md
+@@ -2,22 +2,23 @@
+ 
+ Es la única fuente de las rutas. Lo usan las specs (que solo nombran sus rutas), el subagente `migrador`, las pantallas de `src/Andina.Ventas.Web` (por `IApiVentas`) y el test de paridad (`tests/Andina.Ventas.Paridad`). Si cambia, cambia primero aquí.
+ 
+-Base: http://localhost:5280.
++Base: http://localhost:5280. Fuera de Development es https: por http el API responde 307 hacia https, antes de mirar `X-Api-Key` (CA-26 de `specs/acceso.md`).
+ 
+ ## Reglas comunes
+ - Montos en JSON como números con 2 decimales. Fechas en `yyyy-MM-dd`.
+ - Códigos de cliente y producto iguales a los del legado (`debtor_no` y `stock_id`).
+ - `numero` siempre es texto: `PED-00004`, `COT-00003`, `001-001-000000005`. Quien lo recibe no lo interpreta; en una ruta va con `Uri.EscapeDataString`.
+ - `descuento` y `tarifaIva` son fracciones: `0.05` es 5 %, `0.15` es 15 %.
++- Toda ruta `/api`, salvo `GET /api/salud`, pide el encabezado `X-Api-Key` con el valor de la configuración `Api:Clave`. Sin el encabezado, o con otro valor, responde 401 con `{ "error": "No autorizado" }` (CA-18 a CA-21 de `specs/acceso.md`).
+ - Errores, siempre con el cuerpo `{ "error": "mensaje" }`:
+ 
+ | Código | Cuándo |
+ |---|---|
+-| 400 | La petición está mal formada: falta un parámetro o el JSON no se puede leer |
+-| 401 | Usuario o clave incorrectos, o no hay sesión |
++| 400 | La petición está mal formada: falta un parámetro, el JSON no se puede leer o una cantidad está fuera de rango |
++| 401 | Falta `X-Api-Key` o no es válida; en `POST /api/sesion`, también usuario o clave incorrectos |
+ | 404 | El documento, cliente o producto de la ruta no existe |
+ | 409 | Conflicto de estado: el pedido ya está facturado, o la `version` enviada es anterior |
+-| 422 | Regla de negocio: cliente bloqueado, producto inexistente en una línea, sin líneas, cantidad inválida, fechas |
++| 422 | Regla de negocio: cliente bloqueado, producto inexistente en una línea, sin líneas, total 0 o menor, fechas |
+ 
+ - Un error no controlado es la excepción a ese cuerpo: fuera de Development responde 500 con `ProblemDetails` (`application/problem+json`), sin traza; en Development, la página de error detallada (CA-27 de `specs/base-comun.md`).
+ 
+@@ -28,6 +29,7 @@ Base: http://localhost:5280.
+ |---|---|---|
+ | GET | `/api/salud` | 200 `{ "legado": "ok", "nuevo": "ok" }` o 503 con la base que falla |
+ | GET | `/api/clientes`, `/api/clientes/{codigo}` | Clientes leídos de `fa_legado`: `codigo`, `nombre`, `lista`, `descuento`, `exento`, `bloqueado` |
++| GET | `/api/clientes/buscar?texto={texto}` | Los clientes cuyo `nombre` contiene `texto`, sin distinguir mayúsculas ni tildes, con la misma forma que `/api/clientes`; 400 si falta `texto` |
+ | GET | `/api/productos`, `/api/productos/{codigo}` | Productos leídos de `fa_legado`: `codigo`, `descripcion`, `tarifaIva` |
+ | GET | `/api/precios?producto={codigo}&lista={minorista\|mayorista}` | `{ "sinIva": 189.90, "iva": 28.49, "final": 218.39 }` |
+ 
+@@ -49,7 +51,7 @@ Las listas de clientes y productos no traen los inactivos (ni los productos `no_
+ { "cliente": "3", "lineas": [ { "producto": "ACE-001", "cantidad": 3 } ] }
+ ```
+ 
+-Opcionales: `sucursal` (si no viene, la sucursal por defecto del cliente), `fechaEntrega` (si no viene, la fecha del pedido más los días de entrega del legado), y `precio` y `descuento` por línea (si no vienen, el precio de la lista del cliente y su descuento). El `precio` va en los términos de la lista del cliente: con IVA si la lista lo incluye.
++Opcionales: `sucursal` (si no viene, la sucursal por defecto del cliente) y `fechaEntrega` (si no viene, la fecha del pedido más los días de entrega del legado). El precio y el descuento de cada línea son siempre los de la lista y el cliente: un `precio`, `descuento`, `subtotal`, `iva` o `total` que venga en el cuerpo se ignora.
+ 
+ 201:
+ 
+@@ -57,7 +59,8 @@ Opcionales: `sucursal` (si no viene, la sucursal por defecto del cliente), `fech
+ { "numero": "PED-00004", "estado": "Pendiente", "subtotal": 30.00, "iva": 4.50, "total": 34.50, "avisos": [] }
+ ```
+ 
+-422 si el cliente está bloqueado, un producto no existe o el precio de un artículo de inventario es menor que 0: `{ "error": "El cliente está bloqueado" }`.
++400 si a una línea le falta la cantidad, o la cantidad no es mayor que 0 o pasa de 1000: `{ "error": "La cantidad debe ser mayor que 0 y no pasar de 1000" }`.
++422 si el cliente está bloqueado, un producto no existe, el total no es mayor que 0 o el precio de lista de un artículo de inventario es menor que 0: `{ "error": "El cliente está bloqueado" }`.
+ La lista de precios es la del cliente en el legado.
+ 
+ `POST /api/pedidos/calcular` recibe lo mismo que `POST /api/pedidos`, no guarda nada y responde 200:
+@@ -68,7 +71,7 @@ La lista de precios es la del cliente en el legado.
+ 
+ Esa forma de `lineas` es la misma en el detalle del pedido y de la factura.
+ 
+-Con los mismos datos da los mismos montos que `POST /api/pedidos`. Los errores son los mismos (422).
++Con los mismos datos da los mismos montos que `POST /api/pedidos`. Los errores son los mismos (400 y 422).
+ 
+ Consultas del mismo frente, para las pantallas:
+ 
+@@ -91,7 +94,7 @@ Consultas del mismo frente, para las pantallas:
+ ## Frente entregas
+ `POST /api/pedidos/{numero}/entrega` entrega el pedido completo.
+ 
+-201: `{ "numero": "...", "pedido": "PED-00004", "estadoPedido": "Entregado" }`. 409 si el pedido ya está entregado o facturado; 404 si no existe.
++201: `{ "numero": "...", "pedido": "PED-00004", "estadoPedido": "Entregado" }`. 409 si el pedido ya está entregado o facturado; 404 si no existe; 422 si el cliente está bloqueado o ya no está activo.
+ 
+ ## Frente facturas
+ `POST /api/pedidos/{numero}/factura` factura el pedido completo. Si el pedido no tiene entrega, la crea primero, como la factura directa del legado.
+@@ -102,7 +105,7 @@ Consultas del mismo frente, para las pantallas:
+ { "numero": "001-001-000000005", "pedido": "PED-00004", "subtotal": 30.00, "iva": 4.50, "total": 34.50, "estadoPedido": "Facturado" }
+ ```
+ 
+-409 si el pedido ya está facturado; 404 si no existe.
++409 si el pedido ya está facturado; 404 si no existe; 422 si el cliente está bloqueado o ya no está activo, o si el total no es mayor que 0.
+ 
+ | Método | Ruta | Respuesta |
+ |---|---|---|
+diff --git a/specs/acceso.md b/specs/acceso.md
+index 5c7cf73..338dba0 100644
+--- a/specs/acceso.md
++++ b/specs/acceso.md
+@@ -8,11 +8,11 @@ El usuario entra con usuario, clave y empresa (`app/access/login.php`). La clave
+ 
+ ## Alcance
+ - Entra: validar usuario y clave contra `0_users` del legado en solo lectura, calcular el menú según el rol, pantalla de entrada, sesión en el front, salir, y proteger las pantallas.
+-- Queda fuera: administrar usuarios y roles, cambiar o recuperar la clave, elegir empresa (hay una), bloqueo por intentos fallidos, idioma y preferencias del usuario, HTTPS obligatorio.
++- Queda fuera: administrar usuarios y roles, cambiar o recuperar la clave, elegir empresa (hay una), bloqueo por intentos fallidos, idioma y preferencias del usuario.
+ - No se escribe en `fa_legado`: tampoco `last_visit_date`.
+ 
+ ## Cómo se reparte
+-- **API**: `POST /api/sesion` lee `0_users` y `0_security_roles` con `LegadoContext` y responde usuario, nombre, rol y `menu`. No guarda sesión.
++- **API**: `POST /api/sesion` lee `0_users` y `0_security_roles` con `LegadoContext` y responde usuario, nombre, rol y `menu`. La clave se valida contra un hash con sal de `andina_nuevo` (CA-23 a CA-27). No guarda sesión.
+ - **Web**: `/entrar` es una página de renderizado estático con un formulario (una cookie no se puede emitir desde el circuito interactivo). Llama al API por `IApiVentas`; si responde 200, emite una cookie de autenticación con el usuario, el nombre, el rol y el menú. Las demás pantallas exigen esa cookie.
+ 
+ ### Pantalla `/entrar`: diseño elegido
+@@ -44,7 +44,7 @@ Acciones dentro de una pantalla: `entregar` pide `SA_SALESDELIVERY` (3076) y `fa
+ | CA-02 | Un usuario activo y una clave que no es la suya | `POST /api/sesion` | 401 con «Usuario o clave incorrectos» | API |
+ | CA-03 | Un usuario que no existe | `POST /api/sesion` | 401 con el mismo mensaje | API |
+ | CA-04 | Un usuario con `inactive` = 1 y su clave correcta | `POST /api/sesion` | 401 con el mismo mensaje | API |
+-| CA-05 | La clave guardada es el MD5 en hexadecimal de la clave | Se compara | Coincide si `md5(clave)` es igual al valor de `0_users.password`, sin distinguir mayúsculas en el hexadecimal | API |
++| CA-05 | Un usuario sin hash vigente en `andina_nuevo` (CA-23 y CA-27); la clave guardada en el legado es el MD5 en hexadecimal | Se compara | Coincide si `md5(clave)` es igual al valor de `0_users.password`, sin distinguir mayúsculas en el hexadecimal | API |
+ | CA-06 | El rol 11 «Ventas (taller)» con sus áreas (3074, 3075, 3076, 3077…) | Se calcula el menú | `menu` = inicio, clientes, productos, pedidos, facturas; `acciones` = entregar, facturar | API |
+ | CA-07 | Un rol con el área 3077 pero sin la sección 3072 en `sections`, o sin el área 3077 | Se calcula el menú | No trae `facturas` ni la acción `facturar` | API |
+ | CA-08 | Un usuario cuyo rol no existe o está inactivo | `POST /api/sesion` | 401 con el mismo mensaje | API |
+@@ -58,6 +58,29 @@ Acciones dentro de una pantalla: `entregar` pide `SA_SALESDELIVERY` (3076) y `fa
+ | CA-16 | Un usuario dentro | Pasan 10 minutos sin actividad | La siguiente pantalla lo manda a `/entrar` | Web |
+ | CA-17 | La pantalla `/entrar` | Se renderiza | Cada campo tiene su `<label>`, la clave es `type="password"` y el formulario lleva el token antifalsificación | Web |
+ 
++### Clave del API (aprobado el 2026-12-16)
++Salen de llamar al API sin credenciales: dejó leer los clientes, crear pedidos y facturarlos. CA-18 a CA-21 están implementados; CA-22 queda pendiente. Las pruebas están en `tests/Andina.Ventas.Pruebas/Acceso/PruebasClaveApi.cs`.
++
++| Código | Dado | Cuando | Entonces | Parte |
++|---|---|---|---|---|
++| CA-18 | `Api:Clave` configurada | Llega una petición a cualquier ruta `/api` (también `POST /api/sesion`, y aunque la ruta venga en mayúsculas), salvo `GET /api/salud`, sin el encabezado `X-Api-Key`, con el encabezado vacío o con otro valor | 401 con `{ "error": "No autorizado" }`; no se ejecuta la ruta: no se lee ni se escribe nada. Con el valor de `Api:Clave`, la ruta responde como antes. `GET /api/salud` responde sin encabezado | API |
++| CA-19 | Una petición con `X-Api-Key` | Se compara con `Api:Clave` | Se usa `CryptographicOperations.FixedTimeEquals`, sobre el SHA-256 de los dos valores para que tampoco se filtre el largo de la clave. No se usa `==` ni `string.Equals` | API |
++| CA-20 | `Api:Clave` no existe, está vacía o tiene solo espacios | Se arranca el API | El API no arranca y el error nombra la configuración que falta, `Api:Clave` | API |
++| CA-21 | `Api:Clave` configurada | Se atienden peticiones con la clave correcta, con una incorrecta y sin clave, incluidas las que terminan en error | Ni la clave configurada ni la recibida aparecen en los logs, en el cuerpo de la respuesta ni en sus encabezados | API |
++| CA-22 | **Pendiente, sin implementar hoy.** Un usuario del legado con su rol | Usa el API | El API tiene sesión por usuario, permite cada ruta según los permisos del rol y registra quién crea cada pedido y quién lo factura. `X-Api-Key` identifica a la aplicación que llama, no a la persona: no reemplaza a este criterio | API |
++
++### Claves con sal y HTTPS (aprobado el 2026-12-16)
++Salen de comprobar que el MD5 de una clave conocida es idéntico al valor de `0_users.password`. Implementados; la tabla es `clave_usuario`. Las pruebas están en `PruebasClavesConSal.cs`, `PruebasClavesFirmadas.cs` y `PruebasHttps.cs`, en `tests/Andina.Ventas.Pruebas/Acceso/`.
++
++| Código | Dado | Cuando | Entonces | Parte |
++|---|---|---|---|---|
++| CA-23 | Un usuario activo del legado, con rol activo, que todavía no tiene hash en `andina_nuevo` | `POST /api/sesion` con su clave correcta, validada contra el MD5 (CA-05) | 200 como en CA-01, y queda una fila en una tabla nueva de `andina_nuevo` con su `user_id` del legado y un hash de `PasswordHasher` de ASP.NET Core Identity (PBKDF2 con sal). No se guarda la clave ni su MD5, y dos usuarios con la misma clave quedan con hashes distintos. Si responde 401 no se guarda nada. Si falla el guardado del hash, el usuario entra igual y se reintenta en su siguiente login. Dos primeros logins a la vez dejan una sola fila | API |
++| CA-24 | Un usuario que ya tiene su hash, y su clave no ha cambiado en el legado (CA-27) | `POST /api/sesion` | Se valida solo contra ese hash: la clave que lo generó da 200 y cualquier otra da 401 con «Usuario o clave incorrectos», aunque su MD5 coincida con `0_users.password`. Si el hash no coincide, no se vuelve a probar con MD5; si la tabla de hashes no se puede leer, no se entra. `inactive` y el rol se siguen leyendo del legado (CA-04 y CA-08) | API |
++| CA-25 | Cualquier `POST /api/sesion`: el primero de un usuario, los siguientes y los fallidos | Termina | Contra `fa_legado` solo salen `SELECT`: `0_users.password` no se cambia ni se borra. La única escritura es la de CA-23, en `andina_nuevo` | API |
++| CA-26 | El API y la Web, con un puerto HTTPS configurado | Llega una petición, o se emite la cookie `Andina.Sesion` | **Fuera de Development:** los dos usan `UseHttpsRedirection` y `UseHsts`: por http responden 307 hacia https (el API, antes de mirar `X-Api-Key`), por https y con un host que no sea localhost envían `Strict-Transport-Security`, y la cookie sale `Secure`, `HttpOnly` y `SameSite=Lax`. **En Development:** no hay redirección ni HSTS, la cookie sale `HttpOnly` y `SameSite=Lax` sin `Secure`, y se entra por `http://localhost` como hoy | API y Web |
++| CA-27 | Un usuario con hash, cuya clave se cambió después en el legado | `POST /api/sesion` | El hash deja de valer y el intento se trata como un primer login: la clave nueva da 200 y reemplaza el hash (CA-23), y la anterior da 401. Para notar el cambio, junto al hash se guarda una huella con sal del valor que tenía `0_users.password`, nunca ese valor | API |
++| CA-28 | Alguien que puede escribir en `andina_nuevo` pero no conoce `Claves:Firma` | Inserta una fila en `clave_usuario` con el hash de una clave suya y una huella calculada con lo que hay en la base, o cambia solo el hash de una fila válida | Con su clave no entra: 401. El usuario sigue entrando con su clave real, que reemplaza la fila. Para eso la huella de CA-27 es además una firma: HMAC-SHA256 con `Claves:Firma` sobre el usuario, el valor de `0_users.password` y el hash guardado. Si `Claves:Firma` no existe o tiene menos de 32 caracteres, el API no arranca y el error la nombra. La firma no va en la base ni en el repositorio | API |
++
+ ## Casos dorados
+ No aplica: no hay montos. La paridad de `pantallas` entra primero por `/entrar` con el mismo usuario que usa en el legado (`LEGADO_USUARIO` y `LEGADO_CLAVE`).
+ 
+@@ -67,7 +90,7 @@ Decisiones aprobadas el 2026-12-12.
+ | Comportamiento del legado | Evidencia | Decisión (replicar o corregir) | Por qué |
+ |---|---|---|---|
+ | A-01. Usuarios y roles en `0_users` y `0_security_roles` | `docs/inventario/acceso.md` | Replicar: el sistema nuevo valida contra esas tablas, en solo lectura | Un solo usuario en los dos sistemas mientras conviven, sin migrar datos |
+-| A-02. Clave en MD5 sin sal (S5) | `app/includes/current_user.inc:79`; `app/admin/db/users_db.inc:130-131` | Replicar (CA-05) | Es la única forma de validar contra el legado; va en «Correcciones pendientes» |
++| A-02. Clave en MD5 sin sal (S5) | `app/includes/current_user.inc:79`; `app/admin/db/users_db.inc:130-131` | Corregir en el sistema nuevo (2026-12-16): MD5 solo hasta guardar un hash con sal (CA-23 a CA-27) | El MD5 sigue en `fa_legado`; va en «Correcciones pendientes» |
+ | A-03. Usuario inactivo y clave incorrecta dan el mismo mensaje (S3) | `app/includes/session.inc:134-146`, `:566` | Replicar, en español: «Usuario o clave incorrectos» | No revela qué usuarios existen |
+ | A-04. El legado guarda `last_visit_date` en cada login | `app/admin/db/users_db.inc:138-144` | No se hace (CA-09) | No se escribe en `fa_legado` |
+ | A-05. Un área cuenta solo si su sección está en `sections` (R4) | `app/includes/current_user.inc:124-127` | Replicar (CA-07) | Mismos permisos que en el legado |
+@@ -77,14 +100,14 @@ Decisiones aprobadas el 2026-12-12.
+ | A-09. La sesión caduca a los 600 s sin actividad (R6) | `0_sys_prefs.login_tout` | Replicar (CA-16), con el valor fijo de 10 minutos en la configuración del front | Mismo comportamiento para el usuario |
+ | A-10. Bloqueo por intentos fallidos, con contador por IP y valores por defecto contradictorios (R5, S1, S2, S4) | `app/includes/session.inc:177-188`, `:410-414`; `app/config.default.php:173-174` | Fuera de alcance en esta etapa | El legado no deja claro qué aplica; va en «Correcciones pendientes» |
+ | A-11. Elección de empresa (R7) | `app/access/login.php:110-125` | Fuera de alcance | Hay una sola empresa |
+-| A-12. Login solo por HTTPS salvo localhost (R14) | `app/access/login.php:99` | Fuera de alcance | El taller corre en localhost |
++| A-12. Login solo por HTTPS salvo localhost (R14) | `app/access/login.php:99` | Replicar fuera de Development (2026-12-16, CA-26) | En Development se sigue entrando por http://localhost |
+ | A-13. Un hook puede reemplazar la autenticación (R2) | `app/includes/current_user.inc:76` | Fuera de alcance | No hay hooks instalados |
+ | A-14. Áreas repetidas en el rol (S6) | Rol 11 | Replicar | Sin efecto: se tratan como un conjunto |
+ 
+ ## Correcciones pendientes
+ | Decisión | Fallo o límite | Efecto |
+ |---|---|---|
+-| A-02 | Claves en MD5 sin sal | Una copia de la tabla permite recuperar claves; se corrige al tener usuarios propios |
++| A-02 | Claves en MD5 sin sal en `fa_legado` | `andina_nuevo` ya usa hash con sal, pero una copia de `0_users` sigue permitiendo recuperar claves, hasta que se apague el legado |
+ | A-10 | Sin bloqueo por intentos fallidos | Se puede probar claves sin límite |
+ | — | El API no exige sesión: confía en el front, que es quien guarda la cookie | Quien llegue al puerto del API puede usarlo sin entrar. Aceptable en localhost; antes de producción el API debe validar un token |
+ 
+diff --git a/specs/base-comun.md b/specs/base-comun.md
+index 126b043..6b9a864 100644
+--- a/specs/base-comun.md
++++ b/specs/base-comun.md
+@@ -22,7 +22,7 @@ Valen para todos los frentes (pedidos, entregas, facturas). Replican al legado.
+ 5. **Cliente exento**: IVA 0.00 y el mismo precio que los demás clientes de su lista. La exención es la del grupo de impuesto de la sucursal del documento.
+ 6. **Producto de tarifa 0 %**: su línea no entra en la base del IVA.
+ 7. `subtotal = total - IVA`.
+-8. **Precio indicado por el vendedor**: está en los mismos términos que el de la lista del cliente (con IVA si la lista lo incluye).
++8. *Eliminada el 2026-12-16*: el precio no se puede indicar desde fuera, sale siempre de la lista del cliente (CA-42 de `specs/pedidos.md`).
+ 9. **Montos por línea**: un documento guarda y muestra `precio`, `descuento` e `importe` en los términos de su lista. No existe un precio sin IVA por línea. La suma de los importes (`sumaLineas`) es el «Sub-total» que imprime el legado y no siempre es el `subtotal` de la regla 7.
+ 
+ ## Criterios de aceptación
+diff --git a/specs/entregas.md b/specs/entregas.md
+index 3d7abe3..1d8e2f8 100644
+--- a/specs/entregas.md
++++ b/specs/entregas.md
+@@ -2,6 +2,7 @@
+ 
+ Estado: Aprobada
+ Fuente: inventario del explorador del 2026-12-12 (`docs/inventario/entregas.md`) y `docs/contrato-api.md`
++Revisión del 2026-12-16: se agrega CA-08 (cliente bloqueado) y E-07 pasa a corregirse.
+ 
+ ## Qué hace hoy el legado
+ La entrega despacha un pedido (`app/sales/customer_delivery.php:91-151`): valida fecha, referencia, cantidades y stock (`:155-212`), y `write_sales_delivery` guarda la cabecera en `debtor_trans` (tipo 13), sus líneas, el movimiento de stock y suma `qty_sent` en el pedido (`app/sales/includes/db/sales_delivery_db.inc:15-205`). Se numera `NE-{000001}`, salvo la que crea la factura directa, que queda con referencia 'auto'. Un pedido está entregado cuando `qty_sent = quantity` en todas sus líneas; no hay campo de estado.
+@@ -21,6 +22,7 @@ La entrega despacha un pedido (`app/sales/customer_delivery.php:91-151`): valida
+ | CA-05 | Un número de pedido que no existe | Se entrega | 404 |
+ | CA-06 | Cualquier entrega | Se guarda | No se escribe en `fa_legado`: ni `debtor_trans` ni `stock_moves` ni `sales_order_details` |
+ | CA-07 | Un pedido Pendiente | Se factura sin entregar antes | La entrega que crea la factura es igual a la de CA-01 y lleva su número `NE-…` |
++| CA-08 | Un pedido Pendiente cuyo cliente, en el momento de entregar, está bloqueado en el legado o ya no está activo | Se entrega | 422 con «El cliente está bloqueado», o «El cliente no existe» si ya no está activo; no se crea la entrega, no se consume número y el pedido sigue Pendiente |
+ 
+ ## Casos dorados
+ Ninguno propio. La entrega 2 del legado confirma el cálculo (`ov_amount` 1278.46, IVA 191.77, las líneas de DOR-02) y la 1 el de DOR-04 (2180.76 y 327.11).
+@@ -36,7 +38,7 @@ Decisiones aprobadas el 2026-12-12.
+ | E-04. Permite entregar una parte y dejar saldo o cerrar el pedido (R8) | `app/sales/customer_delivery.php:286-290`; pedido 2 | Fuera de alcance: solo entrega completa | El flujo feliz y la paridad usan la entrega completa |
+ | E-05. Valida stock si `allow_negative_stock` = 0 (R3) | `app/sales/customer_delivery.php:205-209` | Corte 2, junto con CA-17 de pedidos | El flujo feliz no lo necesita |
+ | E-06. Mueve stock con cantidad negativa (R14) | `app/sales/includes/db/sales_delivery_db.inc:96-100` | Fuera de alcance | No se puede escribir en `fa_legado`; ver F-09 de `specs/facturas.md` |
+-| E-07. Cliente en espera: corta el formulario pero el POST se procesa antes (S1) | `app/sales/customer_delivery.php:283-296`, `:408-415` | Replicar: al entregar no se revisa el bloqueo | Igual que F-07 |
++| E-07. Cliente en espera: corta el formulario pero el POST se procesa antes (S1) | `app/sales/customer_delivery.php:283-296`, `:408-415` | Corregir (2026-12-16): se vuelve a revisar el bloqueo al entregar | CA-08. Igual que F-07 |
+ | E-08. `unit_tax` se guarda con 3 a 13 decimales (S3) | Entregas 1 y 2 | Corregir: no se guarda IVA por línea | El IVA es del documento (reglas de dinero) |
+ | E-09. Con IVA incluido, `ov_gst` = 0 (S4) | Entrega 3 | Corregir: un solo campo de IVA | Igual que F-06 |
+ | E-10. Con `ref_no_auto_increase`, cambia la referencia en silencio (S6) | `app/sales/includes/cart_class.inc:295-296` | Replicar | Sin efecto: el número lo asigna el sistema |
+diff --git a/specs/facturas.md b/specs/facturas.md
+index 472d9fe..a1ffe0e 100644
+--- a/specs/facturas.md
++++ b/specs/facturas.md
+@@ -2,6 +2,7 @@
+ 
+ Estado: Aprobada
+ Fuente: inventario del explorador del 2026-12-12 (`docs/inventario/facturas.md`) y `docs/contrato-api.md`
++Revisión del 2026-12-16: se agrega CA-13 (total 0) y F-07 pasa a corregirse (CA-43 de `specs/pedidos.md`).
+ 
+ ## Qué hace hoy el legado
+ La factura sale de una entrega (`app/sales/customer_invoice.php:110-139`) o de la «factura directa» (`app/sales/sales_order_entry.php:67-69`), que crea de una vez el pedido, la entrega y la factura (`app/sales/includes/cart_class.inc:303-322`). `write_sales_invoice` guarda la cabecera en `debtor_trans` (tipo 10), las líneas y el IVA en `trans_tax_details` (`app/sales/includes/db/sales_invoice_db.inc:15-222`). El número sale del patrón `001-001-{000000001}` más el mayor existente (`app/includes/references.inc:175-190`). Facturar no cambia el pedido: sube `qty_done` de la entrega; el pedido no tiene columna de estado.
+@@ -26,6 +27,7 @@ La factura sale de una entrega (`app/sales/customer_invoice.php:110-139`) o de l
+ | CA-10 | Facturas de varias fechas | `GET /api/facturas` | De la más nueva a la más vieja, con número, pedido, nombre del cliente, fecha y total | 1 |
+ | CA-11 | Una factura guardada | `GET /api/facturas/{numero}` | Lo de la lista más subtotal, IVA, `estadoPedido` y líneas; 404 si no existe | 1 |
+ | CA-12 | Dos facturas pedidas a la vez | Se guardan | Ninguna repite número: el número es único en `andina_nuevo` y la segunda reintenta con el siguiente | 2 |
++| CA-13 | Un pedido Pendiente o Entregado cuyo total es 0 o menor, por ejemplo uno guardado antes de CA-44 de `specs/pedidos.md` | Se factura | 422 con «El total debe ser mayor que 0»; no se crea la factura ni la entrega automática, no se consume ningún número y el pedido conserva su estado | 1 |
+ 
+ ## Casos dorados
+ De `docs/casos-dorados.md`. Son los escenarios de `tests/Andina.Ventas.Paridad/escenarios.json`.
+@@ -48,7 +50,7 @@ Decisiones aprobadas el 2026-12-12.
+ | F-04. El legado no ve los números del sistema nuevo y puede repetirlos | Los dos numeran por separado | Replicar | Ya está en «Correcciones pendientes» de `specs/pedidos.md` (D-08) |
+ | F-05. El número de una factura anulada se puede reutilizar (S3) | `app/includes/references.inc:183` | Replicar | Sin efecto: anular queda fuera |
+ | F-06. Con IVA incluido, `ov_gst` = 0 y el IVA va solo en `trans_tax_details` (R13, S2) | Facturas 3 y 4 | Corregir: la factura nueva guarda su IVA en un solo campo | Solo cambia dónde se guarda; el valor es el mismo (4.08) |
+-| F-07. Cliente en espera: el aviso llega después de procesar; no impide facturar (S1) | `app/sales/customer_invoice.php:355`, `:505-511` | Replicar: al facturar no se revisa el bloqueo | El bloqueo ya se revisa al crear el pedido (CA-08 de la base común) |
++| F-07. Cliente en espera: el aviso llega después de procesar; no impide facturar (S1) | `app/sales/customer_invoice.php:355`, `:505-511` | Corregir (2026-12-16): se vuelve a revisar el bloqueo al facturar | El cliente se puede bloquear después de creado el pedido. CA-43 de `specs/pedidos.md` |
+ | F-08. `sales_order_details.invoiced` nunca se actualiza (S6) | Datos: 0 en todas las líneas | Corregir | No se usa ese campo; el estado del pedido lo reemplaza |
+ | F-09. La factura mueve stock (por su entrega) y genera asientos contables | `app/sales/includes/db/sales_invoice_db.inc:136-186`; `0_stock_moves` | Fuera de alcance | No se puede escribir en `fa_legado`; ver «Correcciones pendientes» |
+ | F-10. Solo se valida stock en la entrega y en la factura directa (R12) | `app/sales/includes/cart_class.inc:581-586` | Corte 2, junto con CA-17 de pedidos | El flujo feliz no lo necesita |
+diff --git a/specs/pedidos.md b/specs/pedidos.md
+index 3e15497..430ec38 100644
+--- a/specs/pedidos.md
++++ b/specs/pedidos.md
+@@ -5,6 +5,7 @@ Fuente: inventario del explorador (`docs/inventario/pedidos.md`) y consultas de
+ Revisión del 2026-12-12: se agrega la columna «Corte»; las reglas de dinero se mudan a `specs/base-comun.md`; el contrato deja de repetirse aquí y manda `docs/contrato-api.md` (errores de negocio 422); se agregan CA-33 y CA-34.
+ Revisión del 2026-12-14: se agregan CA-35 y CA-36; D-06 queda verificada y CA-21 pasa al corte 1; el detalle usa las líneas y campos del contrato vigente.
+ Segunda revisión del 2026-12-14: se agregan CA-37 (precio negativo) y CA-38 (fecha de entrega), con sus decisiones D-10 y D-11.
++Revisión del 2026-12-16: se agregan CA-39 a CA-44 contra llamadas directas al API; CA-15 queda reemplazado, CA-25 se reduce a la sucursal y CA-37 pasa a mirar el precio de la lista. Cambian D-05 y D-10 y se agrega D-12.
+ 
+ ## Qué hace hoy el legado
+ La cotización y el pedido se crean en la misma pantalla (`app/sales/sales_order_entry.php:20-50`) y se guardan en las mismas tablas, `sales_orders` y `sales_order_details`, con `trans_type` 32 o 30 (`app/sales/includes/db/sales_order_db.inc:14-84`). Antes de guardar valida cliente, sucursal, fechas, líneas y stock (`app/sales/sales_order_entry.php:365-474`). El total se calcula en el carrito y en el cálculo de impuestos (`app/sales/includes/cart_class.inc:450-574`, `app/taxes/tax_calc.inc:144-239`). Al pasar una cotización a pedido, suma lo pedido a `qty_sent` de la cotización (`app/sales/includes/db/sales_order_db.inc:71-72`).
+@@ -40,7 +41,7 @@ Un error de negocio («se rechaza») responde 422 con `{ "error": "mensaje" }` y
+ | CA-12 | Cualquier documento | Se devuelven los montos | `subtotal = total - IVA` | 1 |
+ | CA-13 | Falta cliente, sucursal o fecha | Se guarda | Se rechaza con un mensaje | 1 |
+ | CA-14 | Ninguna línea | Se guarda | Se rechaza | 1 |
+-| CA-15 | Cantidad negativa o descuento fuera de 0-100 % | Se guarda | Se rechaza | 1 |
++| CA-15 | *Reemplazado el 2026-12-16.* La cantidad está en CA-39 y CA-40; el descuento ya no llega en la petición (CA-42) | | | 1 |
+ | CA-16 | Cliente o producto inexistente | Se guarda | Se rechaza y no se crea nada | 1 |
+ | CA-17 | Stock insuficiente y `allow_negative_stock` = 0 | Se guarda un pedido o una cotización | Se rechaza | 2 |
+ | CA-18 | Fecha de entrega o validez anterior a la del documento | Se guarda | Se rechaza | 2 |
+@@ -50,7 +51,7 @@ Un error de negocio («se rechaza») responde 422 con `{ "error": "mensaje" }` y
+ | CA-22 | Precio menor que el costo estándar | Se guarda | Se guarda y devuelve un aviso | 2 |
+ | CA-23 | Cotizaciones vencidas, convertidas o documentos de valor 0 | Se lista | No aparecen, salvo que se pida ver todo | 2 |
+ | CA-24 | Cliente Mayorista | Se agrega `MON-24` | Precio 196.55: 218.39 × 0.9 a 2 decimales (D-04) | 1 |
+-| CA-25 | Sucursal, precio o descuento indicados por el vendedor | Se guarda | Se usan esos valores; si no vienen, precio de lista y descuento del cliente (D-05) | 1 |
++| CA-25 | Sucursal indicada por el vendedor | Se guarda | Se usa esa sucursal; si no viene, la de por defecto. El precio y el descuento no se pueden indicar (D-05, CA-42) | 1 |
+ | CA-26 | Un pedido con cantidades entregadas | Se baja una cantidad por debajo de lo entregado | Se rechaza | 2 |
+ | CA-27 | Un pedido sin entregas | Se cancela | Se borra; la cotización de origen conserva su `qty_sent` (S8) | 2 |
+ | CA-28 | Un pedido con entregas | Se cancela | Se cierra: la cantidad queda igual a lo entregado | 2 |
+@@ -62,9 +63,21 @@ Un error de negocio («se rechaza») responde 422 con `{ "error": "mensaje" }` y
+ | CA-34 | Pedidos guardados en `andina_nuevo` | Se pide `GET /api/pedidos` y `GET /api/pedidos/{numero}` | La lista sale del más nuevo al más viejo con número, cliente, nombre, fecha, estado y total; el detalle agrega líneas, subtotal, IVA, `ivaIncluido`, `sumaLineas` y `version`; 404 si el número no existe | 1 |
+ | CA-35 | Un pedido guardado y después cambia en el legado el precio, la descripción o el nombre del cliente | Se consulta o se factura | Mantiene los montos, líneas (con unidad, precio y descuento), exención y nombre del cliente que guardó | 1 |
+ | CA-36 | Un pedido cuyo guardado falla | Se guarda el siguiente | Recibe el número que no llegó a usarse | 1 |
+-| CA-37 | Una línea con precio menor que 0 | Se guarda o se calcula un pedido | En un artículo de inventario (`mb_flag` distinto de `D`) se rechaza con «El precio no puede ser menor que 0»; en un servicio se admite si `allow_negative_prices` = 1 (D-10) | 1 |
++| CA-37 | Una línea cuyo precio de lista es menor que 0 | Se guarda o se calcula un pedido | En un artículo de inventario (`mb_flag` distinto de `D`) se rechaza con «El precio no puede ser menor que 0»; en un servicio se admite si `allow_negative_prices` = 1 (D-10) | 1 |
+ | CA-38 | Un pedido sin `fechaEntrega` en la petición | Se guarda y se consulta | La fecha de entrega es la del pedido más `default_delivery_required` días (1); si la petición la trae, se usa esa. `GET /api/pedidos/{numero}` la devuelve (D-11) | 1 |
+ 
++### Reglas contra llamadas directas al API (aprobado el 2026-12-16)
++Salen de probar el API directamente: aceptó un pedido con cantidad 0, dejó crear y facturar un pedido en 0 y dejó fijar desde fuera el precio y el descuento.
++
++| Código | Dado | Cuando | Entonces | Corte |
++|---|---|---|---|---|
++| CA-39 | Una línea sin cantidad o con cantidad 0 o menor (`-3`, `0`, o `0.00004`, que a los 4 decimales que se guardan es 0), sola o junto a líneas válidas | Se llama a `POST /api/pedidos` o a `POST /api/pedidos/calcular` | 400 con `{ "error": "La cantidad debe ser mayor que 0 y no pasar de 1000" }`; no guarda nada ni consume número. La cantidad se valida antes que cliente y productos. Con `0.5` se acepta | 1 |
++| CA-40 | Una línea con cantidad mayor que 1000 (`1000.01`, `1001`), sola o junto a líneas válidas | Se llama a `POST /api/pedidos` o a `POST /api/pedidos/calcular` | 400 con el mismo mensaje de CA-39; no guarda nada ni consume número. Se compara la cantidad recibida, antes de redondearla. Con `1000` se acepta | 1 |
++| CA-41 | Un cliente y una línea con un producto que no existe (`NO-EXISTE`), sola o junto a líneas válidas | Se llama a `POST /api/pedidos` o a `POST /api/pedidos/calcular` | 422 con `{ "error": "El producto no existe" }`; no guarda nada ni consume número | 1 |
++| CA-42 | Un cuerpo que trae `precio` o `descuento` en una línea, o `subtotal`, `iva` o `total`, con cualquier valor (`0`, `-5`, `1`, `999999`) | Se llama a `POST /api/pedidos` o a `POST /api/pedidos/calcular` | Esos campos se ignoran, sin error: precios, descuentos, importes, subtotal, IVA y total son los mismos que con el cuerpo sin ellos, con el precio de la lista del cliente y el descuento del cliente. Por ejemplo, cliente 3 con `LAP-14` 2, `"precio": 0` y `"descuento": 1` da precio 977.50, descuento 0 y total 1955.00 | 1 |
++| CA-43 | Un pedido Pendiente o Entregado cuyo cliente, en el momento de facturar, está bloqueado en el legado (aunque no lo estuviera al crear el pedido) o ya no está activo | Se llama a `POST /api/pedidos/{numero}/factura` | 422 con `{ "error": "El cliente está bloqueado" }`, o `"El cliente no existe"` si ya no está activo; no se crea la factura ni la entrega automática, no se consume ningún número y el pedido conserva su estado. Para la entrega, CA-08 de `specs/entregas.md` | 1 |
++| CA-44 | Un cliente y líneas cuyo total calculado es 0 o menor (por ejemplo, una cantidad tan pequeña que el importe redondea a 0.00) | Se llama a `POST /api/pedidos` o a `POST /api/pedidos/calcular` | 422 con `{ "error": "El total debe ser mayor que 0" }`; no guarda nada ni consume número. Para la factura, CA-13 de `specs/facturas.md` | 1 |
++
+ ## Casos dorados
+ De `docs/casos-dorados.md`. Son facturas; este frente reproduce subtotal, IVA y total del pedido con las mismas líneas.
+ 
+@@ -86,13 +99,14 @@ En esta etapa todas se replican menos S5, que se corrige, por indicación del 20
+ | D-02. Al cliente exento le cobra el precio con IVA incluido | `MON-24` a 218.39 en la factura `001-001-000000004` | Replicar | |
+ | D-03. Con IVA incluido guarda 4.08 (27.23 × 15 %), no 4.09 (31.32 × 15 / 115); neto + IVA da 67.31 y el total es 67.32 | `0_trans_tax_details` de la factura `001-001-000000003` | Replicar | La fórmula se deduce de los datos; CA-11 la comprueba |
+ | D-04. El precio derivado se usa a 2 decimales | Precios guardados en `0_sales_order_details` | Replicar | |
+-| D-05. El vendedor elige sucursal y puede cambiar precio y descuento | `app/sales/sales_order_entry.php:371-389`, `:607-608` | Replicar | Campos opcionales en el contrato |
++| D-05. El vendedor elige sucursal y puede cambiar precio y descuento | `app/sales/sales_order_entry.php:371-389`, `:607-608` | Replicar la sucursal; corregir precio y descuento (2026-12-16) | Por el API se podía vender a 0.01 o con 100 % de descuento. CA-25 y CA-42 |
+ | D-06. Cliente en espera: muestra un error y no deja colocar el pedido | `app/sales/includes/ui/sales_order_ui.inc:356-357`, `app/sales/sales_order_entry.php:754-786` | Replicar | CA-21. Verificado en el código el 2026-12-14 |
+ | D-07. Convertir una cotización actualiza su `qty_sent` | `app/sales/includes/db/sales_order_db.inc:71-72` | Replicar solo en cotizaciones del sistema nuevo | No se puede escribir en `fa_legado`; las cotizaciones del legado se convierten en el legado |
+ | D-08. La numeración sigue el formato `PED-{00001}` y `COT-{00001}` | `0_reflines` | Replicar | El legado no ve los números del sistema nuevo y puede repetirlos |
+ | D-09. Permite modificar y cancelar (cierra si hubo entregas, borra si no) | `app/sales/sales_order_entry.php:617-655` | Replicar | Solo documentos del sistema nuevo |
+-| D-10. Rechaza el precio menor que 0 en artículos de inventario; en los demás solo si `allow_negative_prices` = 0 | `app/sales/sales_order_entry.php:543` | Replicar | CA-37. `allow_negative_prices` = 1 en los datos |
++| D-10. Rechaza el precio menor que 0 en artículos de inventario; en los demás solo si `allow_negative_prices` = 0 | `app/sales/sales_order_entry.php:543` | Replicar | CA-37. `allow_negative_prices` = 1 en los datos. Desde el 2026-12-16 el precio solo puede venir de la lista |
+ | D-11. La fecha de entrega propuesta es la del documento más `default_delivery_required` | `app/sales/includes/ui/sales_order_ui.inc:124`, `:433` | Replicar | CA-38. Que no sea anterior al documento es CA-18, del corte 2 |
++| D-12. Regla del sistema nuevo: ningún pedido ni factura con total 0 o menor, y cantidades mayores que 0 y hasta 1000 | Prueba del API del 2026-12-16: `PED-00039` con cantidad 0 y `PED-00042` en 0 | Se aplica, sea cual sea el comportamiento del legado | Decisión del 2026-12-16. CA-39, CA-40, CA-44 y CA-13 de `specs/facturas.md` |
+ | S1. En CHF redondea a 0.05 el impuesto que ocupa una posición fija | `app/sales/includes/cart_class.inc:524-528` | Replicar | Sin efecto: moneda extranjera fuera de alcance |
+ | S2. El inventario dice que redondea el IVA por línea; los datos muestran redondeo sobre la suma (`PED-00001` = 2507.87, no 2507.88) | `app/taxes/tax_calc.inc:187-190`, `:231-236` | Replicar lo que muestran los datos | Confirmado: `tax_algorithm` = 1 (`TCA_TOTALS`), el IVA va sobre la suma de netos (`docs/inventario/facturas.md`) |
+ | S3. Decodifica entidades HTML en textos | `app/sales/includes/cart_class.inc:323-328` | Replicar | Comentarios y descripciones se guardan decodificados |
+diff --git a/src/Andina.Ventas.Api/Andina.Ventas.Api.csproj b/src/Andina.Ventas.Api/Andina.Ventas.Api.csproj
+index b980264..4bff9da 100644
+--- a/src/Andina.Ventas.Api/Andina.Ventas.Api.csproj
++++ b/src/Andina.Ventas.Api/Andina.Ventas.Api.csproj
+@@ -1,9 +1,10 @@
+-<Project Sdk="Microsoft.NET.Sdk.Web">
++?<Project Sdk="Microsoft.NET.Sdk.Web">
+ 
+   <PropertyGroup>
+     <TargetFramework>net10.0</TargetFramework>
+     <Nullable>enable</Nullable>
+     <ImplicitUsings>enable</ImplicitUsings>
++    <UserSecretsId>959937b5-46e6-4c8d-8c0b-353de03d1968</UserSecretsId>
+   </PropertyGroup>
+ 
+   <!-- EF Core 9: Pomelo aún no soporta EF Core 10. -->
+diff --git a/src/Andina.Ventas.Api/ClaveApi.cs b/src/Andina.Ventas.Api/ClaveApi.cs
+new file mode 100644
+index 0000000..ef61d5e
+--- /dev/null
++++ b/src/Andina.Ventas.Api/ClaveApi.cs
+@@ -0,0 +1,49 @@
++using System.Security.Cryptography;
++using System.Text;
++
++namespace Andina.Ventas.Api;
++
++/// La clave compartida con la que se llama al API (specs/acceso.md). Identifica a la aplicación, no a la persona.
++public static class ClaveApi
++{
++    const string Encabezado = "X-Api-Key";
++
++    public static IApplicationBuilder ExigirClaveApi(this WebApplication app)
++    {
++        var esperada = HuellaConfigurada(app.Configuration);
++
++        return app.Use(async (contexto, siguiente) =>
++        {
++            var peticion = contexto.Request;
++            var recibida = peticion.Headers[Encabezado].ToString();
++            // CA-21: nada de lo que viene después la ve, tampoco la página de error de Development.
++            peticion.Headers.Remove(Encabezado);
++
++            // CA-18
++            if (!EsLibre(peticion) && !Coincide(recibida, esperada))
++            {
++                await Errores.NoAutorizado("No autorizado").ExecuteAsync(contexto);
++                return;
++            }
++
++            await siguiente(contexto);
++        });
++    }
++
++    // CA-20
++    static byte[] HuellaConfigurada(IConfiguration configuracion) =>
++        configuracion["Api:Clave"] is { } valor && !string.IsNullOrWhiteSpace(valor)
++            ? Huella(valor)
++            : throw new InvalidOperationException(
++                "Falta la configuración Api:Clave (variable de entorno Api__Clave). El API no arranca sin ella.");
++
++    // CA-18: todo pide clave salvo esto; una ruta nueva queda protegida sin hacer nada.
++    static bool EsLibre(HttpRequest peticion) =>
++        HttpMethods.IsGet(peticion.Method) && peticion.Path.Equals("/api/salud", StringComparison.OrdinalIgnoreCase);
++
++    // CA-19: se comparan los SHA-256, del mismo largo, para que el tiempo tampoco delate el largo de la clave.
++    static bool Coincide(string recibida, byte[] esperada) =>
++        CryptographicOperations.FixedTimeEquals(Huella(recibida), esperada);
++
++    static byte[] Huella(string valor) => SHA256.HashData(Encoding.UTF8.GetBytes(valor));
++}
+diff --git a/src/Andina.Ventas.Api/Datos/Claves.cs b/src/Andina.Ventas.Api/Datos/Claves.cs
+new file mode 100644
+index 0000000..23aa140
+--- /dev/null
++++ b/src/Andina.Ventas.Api/Datos/Claves.cs
+@@ -0,0 +1,61 @@
++using System.Security.Cryptography;
++using System.Text;
++using Andina.Ventas.Dominio;
++using Microsoft.AspNetCore.Identity;
++using Microsoft.EntityFrameworkCore;
++
++namespace Andina.Ventas.Api.Datos;
++
++/// Fila de clave_usuario, en andina_nuevo: una por usuario del legado (CA-23).
++public sealed class FilaClave
++{
++    public string Usuario { get; set; } = "";
++    public string Hash { get; set; } = "";
++    public string HuellaLegado { get; set; } = "";
++}
++
++public sealed class RepositorioClaves(NuevoContext nuevo, ILogger<RepositorioClaves> log) : IRepositorioClaves
++{
++    public async Task<ClaveGuardada?> BuscarAsync(string usuario, CancellationToken ct = default) =>
++        await nuevo.Claves.AsNoTracking().FirstOrDefaultAsync(c => c.Usuario == usuario, ct) is { } fila
++            ? new ClaveGuardada(fila.Hash, fila.HuellaLegado)
++            : null;
++
++    // Si dos primeros logins llegan a la vez, la llave primaria deja pasar uno solo.
++    public async Task GuardarAsync(string usuario, ClaveGuardada clave, CancellationToken ct = default)
++    {
++        try
++        {
++            var fila = await nuevo.Claves.FindAsync([usuario], ct)
++                ?? nuevo.Claves.Add(new FilaClave { Usuario = usuario }).Entity;
++            fila.Hash = clave.Hash;
++            fila.HuellaLegado = clave.HuellaLegado;
++            await nuevo.SaveChangesAsync(ct);
++        }
++        catch (Exception ex) when (ex is not OperationCanceledException)
++        {
++            log.LogWarning(ex, "No se pudo guardar el hash de la clave; se reintenta en el siguiente login");
++            throw;
++        }
++    }
++}
++
++/// PBKDF2 con sal, con el PasswordHasher de ASP.NET Core Identity.
++public sealed class HasherClaves(IConfiguration configuracion) : IHasherClaves
++{
++    static readonly PasswordHasher<object> Identity = new();
++    static readonly object Nadie = new();
++
++    // CA-28
++    readonly byte[] _firma = configuracion["Claves:Firma"] is { } valor && valor.Trim().Length >= 32
++        ? Encoding.UTF8.GetBytes(valor)
++        : throw new InvalidOperationException(
++            "Falta la configuración Claves:Firma, de 32 caracteres o más (variable de entorno Claves__Firma). El API no arranca sin ella.");
++
++    public string Firmar(string valor) => Convert.ToHexString(HMACSHA256.HashData(_firma, Encoding.UTF8.GetBytes(valor)));
++
++    public string Hashear(string valor) => Identity.HashPassword(Nadie, valor);
++
++    public bool Verifica(string hash, string valor) =>
++        Identity.VerifyHashedPassword(Nadie, hash, valor) != PasswordVerificationResult.Failed;
++}
+\ No newline at end of file
+diff --git a/src/Andina.Ventas.Api/Datos/Migrations/20261217001910_ClavesUsuario.Designer.cs b/src/Andina.Ventas.Api/Datos/Migrations/20261217001910_ClavesUsuario.Designer.cs
+new file mode 100644
+index 0000000..b60bbd9
+--- /dev/null
++++ b/src/Andina.Ventas.Api/Datos/Migrations/20261217001910_ClavesUsuario.Designer.cs
+@@ -0,0 +1,501 @@
++?// <auto-generated />
++using System;
++using Andina.Ventas.Api.Datos;
++using Microsoft.EntityFrameworkCore;
++using Microsoft.EntityFrameworkCore.Infrastructure;
++using Microsoft.EntityFrameworkCore.Metadata;
++using Microsoft.EntityFrameworkCore.Migrations;
++using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
++
++#nullable disable
++
++namespace Andina.Ventas.Api.Datos.Migrations
++{
++    [DbContext(typeof(NuevoContext))]
++    [Migration("20261217001910_ClavesUsuario")]
++    partial class ClavesUsuario
++    {
++        /// <inheritdoc />
++        protected override void BuildTargetModel(ModelBuilder modelBuilder)
++        {
++#pragma warning disable 612, 618
++            modelBuilder
++                .HasAnnotation("ProductVersion", "9.0.23")
++                .HasAnnotation("Relational:MaxIdentifierLength", 64);
++
++            MySqlModelBuilderExtensions.AutoIncrementColumns(modelBuilder);
++
++            modelBuilder.Entity("Andina.Ventas.Api.Datos.FilaClave", b =>
++                {
++                    b.Property<string>("Usuario")
++                        .HasMaxLength(60)
++                        .HasColumnType("varchar(60)")
++                        .HasColumnName("usuario");
++
++                    b.Property<string>("Hash")
++                        .IsRequired()
++                        .HasMaxLength(256)
++                        .HasColumnType("varchar(256)")
++                        .HasColumnName("hash");
++
++                    b.Property<string>("HuellaLegado")
++                        .IsRequired()
++                        .HasMaxLength(256)
++                        .HasColumnType("varchar(256)")
++                        .HasColumnName("huella_legado");
++
++                    b.HasKey("Usuario");
++
++                    b.ToTable("clave_usuario", (string)null);
++                });
++
++            modelBuilder.Entity("Andina.Ventas.Api.Datos.Numeracion", b =>
++                {
++                    b.Property<int>("Tipo")
++                        .HasColumnType("int")
++                        .HasColumnName("tipo");
++
++                    b.Property<int>("Ultimo")
++                        .IsConcurrencyToken()
++                        .HasColumnType("int")
++                        .HasColumnName("ultimo");
++
++                    b.HasKey("Tipo");
++
++                    b.ToTable("numeracion", (string)null);
++                });
++
++            modelBuilder.Entity("Andina.Ventas.Dominio.Entrega", b =>
++                {
++                    b.Property<string>("Numero")
++                        .HasMaxLength(40)
++                        .HasColumnType("varchar(40)")
++                        .HasColumnName("numero");
++
++                    b.Property<DateOnly>("Fecha")
++                        .HasColumnType("date")
++                        .HasColumnName("fecha");
++
++                    b.Property<decimal>("Iva")
++                        .HasPrecision(18, 2)
++                        .HasColumnType("decimal(18,2)")
++                        .HasColumnName("iva");
++
++                    b.Property<bool>("IvaIncluido")
++                        .HasColumnType("tinyint(1)")
++                        .HasColumnName("iva_incluido");
++
++                    b.Property<string>("Pedido")
++                        .IsRequired()
++                        .HasMaxLength(40)
++                        .HasColumnType("varchar(40)")
++                        .HasColumnName("pedido");
++
++                    b.Property<decimal>("Subtotal")
++                        .HasPrecision(18, 2)
++                        .HasColumnType("decimal(18,2)")
++                        .HasColumnName("subtotal");
++
++                    b.Property<decimal>("SumaLineas")
++                        .HasPrecision(18, 2)
++                        .HasColumnType("decimal(18,2)")
++                        .HasColumnName("suma_lineas");
++
++                    b.Property<decimal>("Total")
++                        .HasPrecision(18, 2)
++                        .HasColumnType("decimal(18,2)")
++                        .HasColumnName("total");
++
++                    b.HasKey("Numero");
++
++                    b.HasIndex("Pedido")
++                        .IsUnique();
++
++                    b.ToTable("entrega", (string)null);
++                });
++
++            modelBuilder.Entity("Andina.Ventas.Dominio.Factura", b =>
++                {
++                    b.Property<string>("Numero")
++                        .HasMaxLength(40)
++                        .HasColumnType("varchar(40)")
++                        .HasColumnName("numero");
++
++                    b.Property<string>("Cliente")
++                        .IsRequired()
++                        .HasMaxLength(20)
++                        .HasColumnType("varchar(20)")
++                        .HasColumnName("cliente");
++
++                    b.Property<string>("Entrega")
++                        .IsRequired()
++                        .HasMaxLength(40)
++                        .HasColumnType("varchar(40)")
++                        .HasColumnName("entrega");
++
++                    b.Property<DateOnly>("Fecha")
++                        .HasColumnType("date")
++                        .HasColumnName("fecha");
++
++                    b.Property<decimal>("Iva")
++                        .HasPrecision(18, 2)
++                        .HasColumnType("decimal(18,2)")
++                        .HasColumnName("iva");
++
++                    b.Property<bool>("IvaIncluido")
++                        .HasColumnType("tinyint(1)")
++                        .HasColumnName("iva_incluido");
++
++                    b.Property<string>("NombreCliente")
++                        .IsRequired()
++                        .HasMaxLength(200)
++                        .HasColumnType("varchar(200)")
++                        .HasColumnName("nombre_cliente");
++
++                    b.Property<string>("Pedido")
++                        .IsRequired()
++                        .HasMaxLength(40)
++                        .HasColumnType("varchar(40)")
++                        .HasColumnName("pedido");
++
++                    b.Property<decimal>("Subtotal")
++                        .HasPrecision(18, 2)
++                        .HasColumnType("decimal(18,2)")
++                        .HasColumnName("subtotal");
++
++                    b.Property<decimal>("SumaLineas")
++                        .HasPrecision(18, 2)
++                        .HasColumnType("decimal(18,2)")
++                        .HasColumnName("suma_lineas");
++
++                    b.Property<decimal>("Total")
++                        .HasPrecision(18, 2)
++                        .HasColumnType("decimal(18,2)")
++                        .HasColumnName("total");
++
++                    b.HasKey("Numero");
++
++                    b.HasIndex("Entrega")
++                        .IsUnique();
++
++                    b.HasIndex("Pedido")
++                        .IsUnique();
++
++                    b.ToTable("factura", (string)null);
++                });
++
++            modelBuilder.Entity("Andina.Ventas.Dominio.Pedido", b =>
++                {
++                    b.Property<string>("Numero")
++                        .HasMaxLength(40)
++                        .HasColumnType("varchar(40)")
++                        .HasColumnName("numero");
++
++                    b.Property<string>("Cliente")
++                        .IsRequired()
++                        .HasMaxLength(20)
++                        .HasColumnType("varchar(20)")
++                        .HasColumnName("cliente");
++
++                    b.Property<int>("Estado")
++                        .HasColumnType("int")
++                        .HasColumnName("estado");
++
++                    b.Property<bool>("Exento")
++                        .HasColumnType("tinyint(1)")
++                        .HasColumnName("exento");
++
++                    b.Property<DateOnly>("Fecha")
++                        .HasColumnType("date")
++                        .HasColumnName("fecha");
++
++                    b.Property<DateOnly?>("FechaEntrega")
++                        .HasColumnType("date")
++                        .HasColumnName("fecha_entrega");
++
++                    b.Property<decimal>("Iva")
++                        .HasPrecision(18, 2)
++                        .HasColumnType("decimal(18,2)")
++                        .HasColumnName("iva");
++
++                    b.Property<bool>("IvaIncluido")
++                        .HasColumnType("tinyint(1)")
++                        .HasColumnName("iva_incluido");
++
++                    b.Property<string>("NombreCliente")
++                        .IsRequired()
++                        .HasMaxLength(200)
++                        .HasColumnType("varchar(200)")
++                        .HasColumnName("nombre_cliente");
++
++                    b.Property<decimal>("Subtotal")
++                        .HasPrecision(18, 2)
++                        .HasColumnType("decimal(18,2)")
++                        .HasColumnName("subtotal");
++
++                    b.Property<string>("Sucursal")
++                        .IsRequired()
++                        .HasMaxLength(20)
++                        .HasColumnType("varchar(20)")
++                        .HasColumnName("sucursal");
++
++                    b.Property<decimal>("SumaLineas")
++                        .HasPrecision(18, 2)
++                        .HasColumnType("decimal(18,2)")
++                        .HasColumnName("suma_lineas");
++
++                    b.Property<decimal>("Total")
++                        .HasPrecision(18, 2)
++                        .HasColumnType("decimal(18,2)")
++                        .HasColumnName("total");
++
++                    b.Property<int>("Version")
++                        .IsConcurrencyToken()
++                        .HasColumnType("int")
++                        .HasColumnName("version");
++
++                    b.HasKey("Numero");
++
++                    b.ToTable("pedido", (string)null);
++                });
++
++            modelBuilder.Entity("Andina.Ventas.Dominio.Entrega", b =>
++                {
++                    b.HasOne("Andina.Ventas.Dominio.Pedido", null)
++                        .WithOne()
++                        .HasForeignKey("Andina.Ventas.Dominio.Entrega", "Pedido")
++                        .OnDelete(DeleteBehavior.Restrict)
++                        .IsRequired();
++
++                    b.OwnsMany("Andina.Ventas.Dominio.LineaDocumento", "Lineas", b1 =>
++                        {
++                            b1.Property<int>("Id")
++                                .ValueGeneratedOnAdd()
++                                .HasColumnType("int")
++                                .HasColumnName("id");
++
++                            MySqlPropertyBuilderExtensions.UseMySqlIdentityColumn(b1.Property<int>("Id"));
++
++                            b1.Property<decimal>("Cantidad")
++                                .HasPrecision(18, 4)
++                                .HasColumnType("decimal(18,4)")
++                                .HasColumnName("cantidad");
++
++                            b1.Property<string>("Descripcion")
++                                .IsRequired()
++                                .HasMaxLength(200)
++                                .HasColumnType("varchar(200)")
++                                .HasColumnName("descripcion");
++
++                            b1.Property<decimal>("Descuento")
++                                .HasPrecision(9, 4)
++                                .HasColumnType("decimal(9,4)")
++                                .HasColumnName("descuento");
++
++                            b1.Property<string>("Documento")
++                                .IsRequired()
++                                .HasMaxLength(40)
++                                .HasColumnType("varchar(40)")
++                                .HasColumnName("entrega");
++
++                            b1.Property<decimal>("Importe")
++                                .HasPrecision(18, 2)
++                                .HasColumnType("decimal(18,2)")
++                                .HasColumnName("importe");
++
++                            b1.Property<decimal>("Precio")
++                                .HasPrecision(18, 2)
++                                .HasColumnType("decimal(18,2)")
++                                .HasColumnName("precio");
++
++                            b1.Property<string>("Producto")
++                                .IsRequired()
++                                .HasMaxLength(20)
++                                .HasColumnType("varchar(20)")
++                                .HasColumnName("producto");
++
++                            b1.Property<decimal>("TarifaIva")
++                                .HasPrecision(9, 4)
++                                .HasColumnType("decimal(9,4)")
++                                .HasColumnName("tarifa_iva");
++
++                            b1.Property<string>("Unidad")
++                                .IsRequired()
++                                .HasMaxLength(20)
++                                .HasColumnType("varchar(20)")
++                                .HasColumnName("unidad");
++
++                            b1.HasKey("Id");
++
++                            b1.HasIndex("Documento");
++
++                            b1.ToTable("entrega_linea", (string)null);
++
++                            b1.WithOwner()
++                                .HasForeignKey("Documento");
++                        });
++
++                    b.Navigation("Lineas");
++                });
++
++            modelBuilder.Entity("Andina.Ventas.Dominio.Factura", b =>
++                {
++                    b.HasOne("Andina.Ventas.Dominio.Entrega", null)
++                        .WithOne()
++                        .HasForeignKey("Andina.Ventas.Dominio.Factura", "Entrega")
++                        .OnDelete(DeleteBehavior.Restrict)
++                        .IsRequired();
++
++                    b.HasOne("Andina.Ventas.Dominio.Pedido", null)
++                        .WithOne()
++                        .HasForeignKey("Andina.Ventas.Dominio.Factura", "Pedido")
++                        .OnDelete(DeleteBehavior.Restrict)
++                        .IsRequired();
++
++                    b.OwnsMany("Andina.Ventas.Dominio.LineaDocumento", "Lineas", b1 =>
++                        {
++                            b1.Property<int>("Id")
++                                .ValueGeneratedOnAdd()
++                                .HasColumnType("int")
++                                .HasColumnName("id");
++
++                            MySqlPropertyBuilderExtensions.UseMySqlIdentityColumn(b1.Property<int>("Id"));
++
++                            b1.Property<decimal>("Cantidad")
++                                .HasPrecision(18, 4)
++                                .HasColumnType("decimal(18,4)")
++                                .HasColumnName("cantidad");
++
++                            b1.Property<string>("Descripcion")
++                                .IsRequired()
++                                .HasMaxLength(200)
++                                .HasColumnType("varchar(200)")
++                                .HasColumnName("descripcion");
++
++                            b1.Property<decimal>("Descuento")
++                                .HasPrecision(9, 4)
++                                .HasColumnType("decimal(9,4)")
++                                .HasColumnName("descuento");
++
++                            b1.Property<string>("Documento")
++                                .IsRequired()
++                                .HasMaxLength(40)
++                                .HasColumnType("varchar(40)")
++                                .HasColumnName("factura");
++
++                            b1.Property<decimal>("Importe")
++                                .HasPrecision(18, 2)
++                                .HasColumnType("decimal(18,2)")
++                                .HasColumnName("importe");
++
++                            b1.Property<decimal>("Precio")
++                                .HasPrecision(18, 2)
++                                .HasColumnType("decimal(18,2)")
++                                .HasColumnName("precio");
++
++                            b1.Property<string>("Producto")
++                                .IsRequired()
++                                .HasMaxLength(20)
++                                .HasColumnType("varchar(20)")
++                                .HasColumnName("producto");
++
++                            b1.Property<decimal>("TarifaIva")
++                                .HasPrecision(9, 4)
++                                .HasColumnType("decimal(9,4)")
++                                .HasColumnName("tarifa_iva");
++
++                            b1.Property<string>("Unidad")
++                                .IsRequired()
++                                .HasMaxLength(20)
++                                .HasColumnType("varchar(20)")
++                                .HasColumnName("unidad");
++
++                            b1.HasKey("Id");
++
++                            b1.HasIndex("Documento");
++
++                            b1.ToTable("factura_linea", (string)null);
++
++                            b1.WithOwner()
++                                .HasForeignKey("Documento");
++                        });
++
++                    b.Navigation("Lineas");
++                });
++
++            modelBuilder.Entity("Andina.Ventas.Dominio.Pedido", b =>
++                {
++                    b.OwnsMany("Andina.Ventas.Dominio.LineaDocumento", "Lineas", b1 =>
++                        {
++                            b1.Property<int>("Id")
++                                .ValueGeneratedOnAdd()
++                                .HasColumnType("int")
++                                .HasColumnName("id");
++
++                            MySqlPropertyBuilderExtensions.UseMySqlIdentityColumn(b1.Property<int>("Id"));
++
++                            b1.Property<decimal>("Cantidad")
++                                .HasPrecision(18, 4)
++                                .HasColumnType("decimal(18,4)")
++                                .HasColumnName("cantidad");
++
++                            b1.Property<string>("Descripcion")
++                                .IsRequired()
++                                .HasMaxLength(200)
++                                .HasColumnType("varchar(200)")
++                                .HasColumnName("descripcion");
++
++                            b1.Property<decimal>("Descuento")
++                                .HasPrecision(9, 4)
++                                .HasColumnType("decimal(9,4)")
++                                .HasColumnName("descuento");
++
++                            b1.Property<string>("Documento")
++                                .IsRequired()
++                                .HasMaxLength(40)
++                                .HasColumnType("varchar(40)")
++                                .HasColumnName("pedido");
++
++                            b1.Property<decimal>("Importe")
++                                .HasPrecision(18, 2)
++                                .HasColumnType("decimal(18,2)")
++                                .HasColumnName("importe");
++
++                            b1.Property<decimal>("Precio")
++                                .HasPrecision(18, 2)
++                                .HasColumnType("decimal(18,2)")
++                                .HasColumnName("precio");
++
++                            b1.Property<string>("Producto")
++                                .IsRequired()
++                                .HasMaxLength(20)
++                                .HasColumnType("varchar(20)")
++                                .HasColumnName("producto");
++
++                            b1.Property<decimal>("TarifaIva")
++                                .HasPrecision(9, 4)
++                                .HasColumnType("decimal(9,4)")
++                                .HasColumnName("tarifa_iva");
++
++                            b1.Property<string>("Unidad")
++                                .IsRequired()
++                                .HasMaxLength(20)
++                                .HasColumnType("varchar(20)")
++                                .HasColumnName("unidad");
++
++                            b1.HasKey("Id");
++
++                            b1.HasIndex("Documento");
++
++                            b1.ToTable("pedido_linea", (string)null);
++
++                            b1.WithOwner()
++                                .HasForeignKey("Documento");
++                        });
++
++                    b.Navigation("Lineas");
++                });
++#pragma warning restore 612, 618
++        }
++    }
++}
+diff --git a/src/Andina.Ventas.Api/Datos/Migrations/20261217001910_ClavesUsuario.cs b/src/Andina.Ventas.Api/Datos/Migrations/20261217001910_ClavesUsuario.cs
+new file mode 100644
+index 0000000..0635c18
+--- /dev/null
++++ b/src/Andina.Ventas.Api/Datos/Migrations/20261217001910_ClavesUsuario.cs
+@@ -0,0 +1,38 @@
++?using Microsoft.EntityFrameworkCore.Migrations;
++
++#nullable disable
++
++namespace Andina.Ventas.Api.Datos.Migrations
++{
++    /// <inheritdoc />
++    public partial class ClavesUsuario : Migration
++    {
++        /// <inheritdoc />
++        protected override void Up(MigrationBuilder migrationBuilder)
++        {
++            migrationBuilder.CreateTable(
++                name: "clave_usuario",
++                columns: table => new
++                {
++                    usuario = table.Column<string>(type: "varchar(60)", maxLength: 60, nullable: false)
++                        .Annotation("MySql:CharSet", "utf8mb4"),
++                    hash = table.Column<string>(type: "varchar(256)", maxLength: 256, nullable: false)
++                        .Annotation("MySql:CharSet", "utf8mb4"),
++                    huella_legado = table.Column<string>(type: "varchar(256)", maxLength: 256, nullable: false)
++                        .Annotation("MySql:CharSet", "utf8mb4")
++                },
++                constraints: table =>
++                {
++                    table.PrimaryKey("PK_clave_usuario", x => x.usuario);
++                })
++                .Annotation("MySql:CharSet", "utf8mb4");
++        }
++
++        /// <inheritdoc />
++        protected override void Down(MigrationBuilder migrationBuilder)
++        {
++            migrationBuilder.DropTable(
++                name: "clave_usuario");
++        }
++    }
++}
+diff --git a/src/Andina.Ventas.Api/Datos/Migrations/NuevoContextModelSnapshot.cs b/src/Andina.Ventas.Api/Datos/Migrations/NuevoContextModelSnapshot.cs
+index b79df85..0dcc5c5 100644
+--- a/src/Andina.Ventas.Api/Datos/Migrations/NuevoContextModelSnapshot.cs
++++ b/src/Andina.Ventas.Api/Datos/Migrations/NuevoContextModelSnapshot.cs
+@@ -22,6 +22,30 @@ namespace Andina.Ventas.Api.Datos.Migrations
+ 
+             MySqlModelBuilderExtensions.AutoIncrementColumns(modelBuilder);
+ 
++            modelBuilder.Entity("Andina.Ventas.Api.Datos.FilaClave", b =>
++                {
++                    b.Property<string>("Usuario")
++                        .HasMaxLength(60)
++                        .HasColumnType("varchar(60)")
++                        .HasColumnName("usuario");
++
++                    b.Property<string>("Hash")
++                        .IsRequired()
++                        .HasMaxLength(256)
++                        .HasColumnType("varchar(256)")
++                        .HasColumnName("hash");
++
++                    b.Property<string>("HuellaLegado")
++                        .IsRequired()
++                        .HasMaxLength(256)
++                        .HasColumnType("varchar(256)")
++                        .HasColumnName("huella_legado");
++
++                    b.HasKey("Usuario");
++
++                    b.ToTable("clave_usuario", (string)null);
++                });
++
+             modelBuilder.Entity("Andina.Ventas.Api.Datos.Numeracion", b =>
+                 {
+                     b.Property<int>("Tipo")
+diff --git a/src/Andina.Ventas.Api/Datos/NuevoContext.cs b/src/Andina.Ventas.Api/Datos/NuevoContext.cs
+index f1c1115..26e7a0b 100644
+--- a/src/Andina.Ventas.Api/Datos/NuevoContext.cs
++++ b/src/Andina.Ventas.Api/Datos/NuevoContext.cs
+@@ -20,9 +20,18 @@ public sealed class NuevoContext(DbContextOptions<NuevoContext> opciones) : DbCo
+     public DbSet<Pedido> Pedidos => Set<Pedido>();
+     public DbSet<Entrega> Entregas => Set<Entrega>();
+     public DbSet<Factura> Facturas => Set<Factura>();
++    public DbSet<FilaClave> Claves => Set<FilaClave>();
+ 
+     protected override void OnModelCreating(ModelBuilder modelo)
+     {
++        modelo.Entity<FilaClave>(e =>
++        {
++            e.ToTable("clave_usuario").HasKey(x => x.Usuario);
++            e.Property(x => x.Usuario).HasColumnName("usuario").HasMaxLength(60);
++            e.Property(x => x.Hash).HasColumnName("hash").HasMaxLength(256);
++            e.Property(x => x.HuellaLegado).HasColumnName("huella_legado").HasMaxLength(256);
++        });
++
+         modelo.Entity<Numeracion>(e =>
+         {
+             e.ToTable("numeracion").HasKey(x => x.Tipo);
+diff --git a/src/Andina.Ventas.Api/Datos/Registro.cs b/src/Andina.Ventas.Api/Datos/Registro.cs
+index 434dc97..136580c 100644
+--- a/src/Andina.Ventas.Api/Datos/Registro.cs
++++ b/src/Andina.Ventas.Api/Datos/Registro.cs
+@@ -36,6 +36,8 @@ public static class Registro
+         servicios.AddScoped<IReferenciasLegado, ReferenciasLegado>();
+         servicios.AddScoped<IPreferenciasLegado, PreferenciasLegado>();
+         servicios.AddScoped<IRepositorioUsuarios, RepositorioUsuarios>();
++        servicios.AddScoped<IRepositorioClaves, RepositorioClaves>();
++        servicios.AddSingleton<IHasherClaves, HasherClaves>();
+         servicios.AddScoped<ServicioAcceso>();
+         servicios.AddScoped<IContadorDocumentos, ContadorDocumentos>();
+         servicios.AddScoped<ServicioNumeracion>();
+diff --git a/src/Andina.Ventas.Api/EndpointsBase.cs b/src/Andina.Ventas.Api/EndpointsBase.cs
+index 8d1fca4..958bc07 100644
+--- a/src/Andina.Ventas.Api/EndpointsBase.cs
++++ b/src/Andina.Ventas.Api/EndpointsBase.cs
+@@ -1,3 +1,4 @@
++using System.Globalization;
+ using Andina.Ventas.Dominio;
+ 
+ namespace Andina.Ventas.Api;
+@@ -33,7 +34,18 @@ public static class EndpointsBase
+         api.MapGet("/clientes", async (IRepositorioClientes repo, CancellationToken ct) =>
+             Results.Ok((await repo.TodosAsync(ct)).Select(ClienteDto.De)));
+ 
+-        api.MapGet("/clientes/{codigo}", async (string codigo, IRepositorioClientes repo, CancellationToken ct) =>
++        // Se filtra en memoria: en la base los nombres están con entidades HTML.
++        api.MapGet("/clientes/buscar", async (string? texto, IRepositorioClientes repo, CancellationToken ct) =>
++        {
++            if (string.IsNullOrWhiteSpace(texto)) return Errores.PeticionMala("Falta el texto a buscar");
++
++            var comparacion = CultureInfo.GetCultureInfo("es-EC").CompareInfo;
++            return Results.Ok((await repo.TodosAsync(ct))
++                .Where(c => comparacion.IndexOf(c.Nombre, texto.Trim(), CompareOptions.IgnoreCase | CompareOptions.IgnoreNonSpace) >= 0)
++                .Select(ClienteDto.De));
++        });
++
++        api.MapGet("/clientes/{codigo}",async (string codigo, IRepositorioClientes repo, CancellationToken ct) =>
+             await repo.BuscarAsync(codigo, ct) is { } cliente
+                 ? Results.Ok(ClienteDto.De(cliente))
+                 : Errores.NoExiste("El cliente no existe"));
+diff --git a/src/Andina.Ventas.Api/Errores.cs b/src/Andina.Ventas.Api/Errores.cs
+index e798b13..1cda3c7 100644
+--- a/src/Andina.Ventas.Api/Errores.cs
++++ b/src/Andina.Ventas.Api/Errores.cs
+@@ -11,6 +11,8 @@ public static class Errores
+ 
+     public static IResult NoExiste(string mensaje) => Responder(StatusCodes.Status404NotFound, mensaje);
+ 
++    public static IResult NoAutorizado(string mensaje) => Responder(StatusCodes.Status401Unauthorized, mensaje);
++
+     // CA-26
+     public static IResult AHttp<T>(this Resultado<T> resultado, Func<T, IResult> exito)
+     {
+@@ -18,6 +20,7 @@ public static class Errores
+ 
+         var codigo = resultado.Tipo switch
+         {
++            TipoError.PeticionMala => StatusCodes.Status400BadRequest,
+             TipoError.NoExiste => StatusCodes.Status404NotFound,
+             TipoError.Conflicto => StatusCodes.Status409Conflict,
+             TipoError.NoAutorizado => StatusCodes.Status401Unauthorized,
+diff --git a/src/Andina.Ventas.Api/Program.cs b/src/Andina.Ventas.Api/Program.cs
+index 96a70c6..68df477 100644
+--- a/src/Andina.Ventas.Api/Program.cs
++++ b/src/Andina.Ventas.Api/Program.cs
+@@ -7,6 +7,14 @@ builder.Services.AgregarErrores();
+ if (!builder.Environment.IsDevelopment()) builder.Services.AddProblemDetails();
+ 
+ var app = builder.Build();
++// CA-26: va antes de mirar X-Api-Key.
++if (!app.Environment.IsDevelopment())
++{
++    app.UseHsts();
++    app.UseHttpsRedirection();
++}
++app.ExigirClaveApi();
++app.Services.GetRequiredService<Andina.Ventas.Dominio.IHasherClaves>(); // CA-28: sin Claves:Firma no arranca.
+ await app.MigrarNuevoAsync();
+ // CA-27: en Development queda la página detallada, que agrega WebApplication.
+ if (!app.Environment.IsDevelopment()) app.UseExceptionHandler();
+diff --git a/src/Andina.Ventas.Dominio/Pedido.cs b/src/Andina.Ventas.Dominio/Pedido.cs
+index 04fc7f7..473a9ee 100644
+--- a/src/Andina.Ventas.Dominio/Pedido.cs
++++ b/src/Andina.Ventas.Dominio/Pedido.cs
+@@ -49,8 +49,8 @@ public sealed class Pedido
+ public sealed record SolicitudPedido(string? Cliente, string? Sucursal, DateOnly? FechaEntrega,
+     IReadOnlyList<LineaSolicitada?>? Lineas);
+ 
+-/// Precio, en los términos de la lista del cliente, y Descuento son opcionales.
+-public sealed record LineaSolicitada(string? Producto, decimal? Cantidad, decimal? Precio, decimal? Descuento);
++/// CA-42: no tiene precio ni descuento. Si vienen en la petición, no hay dónde leerlos.
++public sealed record LineaSolicitada(string? Producto, decimal? Cantidad);
+ 
+ /// Un pedido calculado, todavía sin número ni guardar.
+ public sealed record PedidoCalculado(Cliente Cliente, Sucursal Sucursal, List<LineaDocumento> Lineas, Totales Totales);
+diff --git a/src/Andina.Ventas.Dominio/Puertos.cs b/src/Andina.Ventas.Dominio/Puertos.cs
+index 899bef6..83b66ef 100644
+--- a/src/Andina.Ventas.Dominio/Puertos.cs
++++ b/src/Andina.Ventas.Dominio/Puertos.cs
+@@ -46,6 +46,32 @@ public interface IRepositorioFacturas
+     Task<Factura?> BuscarAsync(string numero, CancellationToken ct = default);
+ }
+ 
++/// Lo que se guarda de un usuario en andina_nuevo: el hash de su clave y la huella del valor que tenía
++/// el legado. No es un record para que no salgan en un ToString.
++public sealed class ClaveGuardada(string hash, string huellaLegado)
++{
++    public string Hash { get; } = hash;
++    public string HuellaLegado { get; } = huellaLegado;
++}
++
++public interface IRepositorioClaves
++{
++    Task<ClaveGuardada?> BuscarAsync(string usuario, CancellationToken ct = default);
++
++    /// Guarda la clave del usuario o reemplaza la que tenía.
++    Task GuardarAsync(string usuario, ClaveGuardada clave, CancellationToken ct = default);
++}
++
++/// Hash con sal: el mismo valor da un resultado distinto cada vez.
++public interface IHasherClaves
++{
++    string Hashear(string valor);
++    bool Verifica(string hash, string valor);
++
++    /// HMAC con un secreto que no está en la base: sin él no se puede calcular (CA-28).
++    string Firmar(string valor);
++}
++
+ /// Usuarios y roles del legado. Solo se consultan.
+ public interface IRepositorioUsuarios
+ {
+diff --git a/src/Andina.Ventas.Dominio/Resultado.cs b/src/Andina.Ventas.Dominio/Resultado.cs
+index 96a96bd..6a85bbd 100644
+--- a/src/Andina.Ventas.Dominio/Resultado.cs
++++ b/src/Andina.Ventas.Dominio/Resultado.cs
+@@ -5,6 +5,8 @@ namespace Andina.Ventas.Dominio;
+ /// Por qué falló una operación.
+ public enum TipoError
+ {
++    /// Un dato de la petición está fuera de lo admitido.
++    PeticionMala,
+     /// El documento, cliente o producto pedido no existe.
+     NoExiste,
+     /// El estado del documento no lo permite, o la versión enviada es anterior.
+@@ -36,7 +38,13 @@ public sealed class Resultado<T>
+     /// Falla por una regla de negocio.
+     public static Resultado<T> Falla(string error) => new(false, default, error, TipoError.Regla);
+ 
++    public static Resultado<T> PeticionMala(string error) => new(false, default, error, TipoError.PeticionMala);
+     public static Resultado<T> NoExiste(string error) => new(false, default, error, TipoError.NoExiste);
++
++    /// La misma falla, con su mensaje y su tipo, para una operación que devuelve otra cosa.
++    public Resultado<TOtro> ComoFalla<TOtro>() => Exito
++        ? throw new InvalidOperationException("Solo una falla se puede convertir")
++        : new Resultado<TOtro>(false, default, Error, Tipo);
+     public static Resultado<T> Conflicto(string error) => new(false, default, error, TipoError.Conflicto);
+     public static Resultado<T> NoAutorizado(string error) => new(false, default, error, TipoError.NoAutorizado);
+ }
+diff --git a/src/Andina.Ventas.Dominio/ServicioAcceso.cs b/src/Andina.Ventas.Dominio/ServicioAcceso.cs
+index 9ed0854..52b6202 100644
+--- a/src/Andina.Ventas.Dominio/ServicioAcceso.cs
++++ b/src/Andina.Ventas.Dominio/ServicioAcceso.cs
+@@ -4,18 +4,37 @@ namespace Andina.Ventas.Dominio;
+ public sealed record Sesion(string Usuario, string Nombre, string Rol, IReadOnlyList<string> Menu,
+     IReadOnlyList<string> Acciones);
+ 
+-public sealed class ServicioAcceso(IRepositorioUsuarios usuarios)
++public sealed class ServicioAcceso(IRepositorioUsuarios usuarios, IRepositorioClaves claves, IHasherClaves hasher)
+ {
+-    // CA-01. CA-09: solo lee; no se anota la última visita (A-04).
++    // CA-01. CA-09 y CA-25: del legado solo se lee (A-04); lo único que se escribe es el hash, en andina_nuevo.
+     public async Task<Resultado<Sesion>> EntrarAsync(string usuario, string clave, CancellationToken ct = default)
+     {
+         // CA-02, CA-03, CA-04 y CA-08: siempre el mismo mensaje, para no revelar qué usuarios existen.
+         static Resultado<Sesion> Rechazo() => Resultado<Sesion>.NoAutorizado("Usuario o clave incorrectos");
+ 
+-        if (await usuarios.BuscarAsync(usuario, ct) is not { Inactivo: false } encontrado
+-            || !encontrado.ClaveCorrecta(clave)) return Rechazo();
++        if (await usuarios.BuscarAsync(usuario, ct) is not { Inactivo: false } encontrado) return Rechazo();
++        var guardada = await claves.BuscarAsync(encontrado.Login, ct);
++        // CA-27 y CA-28: el hash vale si lo firmamos nosotros y la clave no ha cambiado en el legado.
++        var vigente = guardada is not null && encontrado.Reconoce(guardada, hasher);
++        // CA-24 con hash vigente; CA-05 sin él. Nunca se prueba con los dos.
++        var correcta = vigente ? hasher.Verifica(guardada!.Hash, clave) : encontrado.ClaveCorrecta(clave);
++        if (!correcta) return Rechazo();
+         if (await usuarios.RolAsync(encontrado.RolId, ct) is not { Inactivo: false } rol) return Rechazo();
+ 
++        if (!vigente) await GuardarHashAsync(encontrado, clave, ct);
+         return Resultado<Sesion>.Ok(new(encontrado.Login, encontrado.Nombre, rol.Nombre, rol.Menu(), rol.Acciones()));
+     }
++
++    // CA-23: si no se puede guardar, entra igual y se reintenta en su siguiente login.
++    async Task GuardarHashAsync(Usuario usuario, string clave, CancellationToken ct)
++    {
++        try
++        {
++            await claves.GuardarAsync(usuario.Login, usuario.Guardar(hasher.Hashear(clave), hasher), ct);
++        }
++        catch (Exception ex) when (ex is not OperationCanceledException)
++        {
++            // El adaptador lo deja en el log.
++        }
++    }
+ }
+diff --git a/src/Andina.Ventas.Dominio/ServicioEntregas.cs b/src/Andina.Ventas.Dominio/ServicioEntregas.cs
+index c0c63e6..83c69f4 100644
+--- a/src/Andina.Ventas.Dominio/ServicioEntregas.cs
++++ b/src/Andina.Ventas.Dominio/ServicioEntregas.cs
+@@ -1,7 +1,7 @@
+ namespace Andina.Ventas.Dominio;
+ 
+-public sealed class ServicioEntregas(IRepositorioPedidos pedidos, IRepositorioEntregas entregas,
+-    ServicioNumeracion numeracion, TimeProvider reloj)
++public sealed class ServicioEntregas(IRepositorioPedidos pedidos, IRepositorioClientes clientes,
++    IRepositorioEntregas entregas, ServicioNumeracion numeracion, TimeProvider reloj)
+ {
+     // CA-01
+     public async Task<Resultado<Entrega>> EntregarAsync(string numeroPedido, CancellationToken ct = default)
+@@ -9,9 +9,14 @@ public sealed class ServicioEntregas(IRepositorioPedidos pedidos, IRepositorioEn
+         // CA-05
+         if (await pedidos.BuscarAsync(numeroPedido, ct) is not { } pedido)
+             return Resultado<Entrega>.NoExiste("El pedido no existe");
+-        // CA-04: al entregar no se revisa el bloqueo del cliente (E-07).
++        // CA-04
+         if (pedido.Estado != EstadoPedido.Pendiente)
+             return Resultado<Entrega>.Conflicto("El pedido ya está entregado");
++        // CA-08: el cliente pudo bloquearse o desactivarse después de crear el pedido.
++        if (await clientes.BuscarAsync(pedido.Cliente, ct) is not { } cliente)
++            return Resultado<Entrega>.Falla("El cliente no existe");
++        var admitido = cliente.ParaDocumento();
++        if (!admitido.Exito) return admitido.ComoFalla<Entrega>();
+ 
+         var entrega = await PrepararAsync(pedido, ct);
+         await entregas.GuardarAsync(ct);
+diff --git a/src/Andina.Ventas.Dominio/ServicioFacturas.cs b/src/Andina.Ventas.Dominio/ServicioFacturas.cs
+index 39f6a5c..c848517 100644
+--- a/src/Andina.Ventas.Dominio/ServicioFacturas.cs
++++ b/src/Andina.Ventas.Dominio/ServicioFacturas.cs
+@@ -3,10 +3,11 @@ namespace Andina.Ventas.Dominio;
+ /// Una factura con el estado actual de su pedido.
+ public sealed record FacturaDetalle(Factura Factura, EstadoPedido EstadoPedido);
+ 
+-public sealed class ServicioFacturas(IRepositorioPedidos pedidos, IRepositorioEntregas entregas,
+-    ServicioEntregas servicioEntregas, IRepositorioFacturas facturas, ServicioNumeracion numeracion, TimeProvider reloj)
++public sealed class ServicioFacturas(IRepositorioPedidos pedidos, IRepositorioClientes clientes,
++    IRepositorioEntregas entregas, ServicioEntregas servicioEntregas, IRepositorioFacturas facturas,
++    ServicioNumeracion numeracion, TimeProvider reloj)
+ {
+-    // CA-01: al facturar no se revisa el bloqueo del cliente (F-07).
++    // CA-01
+     public async Task<Resultado<Factura>> FacturarAsync(string numeroPedido, CancellationToken ct = default)
+     {
+         // CA-08
+@@ -15,6 +16,13 @@ public sealed class ServicioFacturas(IRepositorioPedidos pedidos, IRepositorioEn
+         // CA-07
+         if (pedido.Estado == EstadoPedido.Facturado)
+             return Resultado<Factura>.Conflicto("El pedido ya está facturado");
++        // CA-43 de specs/pedidos.md: antes de preparar la entrega o de pedir un número.
++        if (await clientes.BuscarAsync(pedido.Cliente, ct) is not { } cliente)
++            return Resultado<Factura>.Falla("El cliente no existe");
++        var admitido = cliente.ParaDocumento();
++        if (!admitido.Exito) return admitido.ComoFalla<Factura>();
++        // CA-13
++        if (pedido.Total <= 0) return Resultado<Factura>.Falla("El total debe ser mayor que 0");
+ 
+         // CA-02 y CA-03: la entrega que ya existe o, si no hay, una nueva en la misma transacción.
+         var entrega = await entregas.DelPedidoAsync(pedido.Numero, ct)
+diff --git a/src/Andina.Ventas.Dominio/ServicioPedidos.cs b/src/Andina.Ventas.Dominio/ServicioPedidos.cs
+index 4d0a5c1..ccff7ea 100644
+--- a/src/Andina.Ventas.Dominio/ServicioPedidos.cs
++++ b/src/Andina.Ventas.Dominio/ServicioPedidos.cs
+@@ -7,7 +7,7 @@ public sealed class ServicioPedidos(IRepositorioClientes clientes, IRepositorioP
+     public async Task<Resultado<Pedido>> CrearAsync(SolicitudPedido solicitud, CancellationToken ct = default)
+     {
+         var calculo = await CalcularAsync(solicitud, ct);
+-        if (!calculo.Exito) return Resultado<Pedido>.Falla(calculo.Error);
++        if (!calculo.Exito) return calculo.ComoFalla<Pedido>();
+ 
+         var (cliente, sucursal, lineas, totales) = calculo.Valor;
+         var fecha = DateOnly.FromDateTime(reloj.GetLocalNow().DateTime); // CA-13
+@@ -40,6 +40,10 @@ public sealed class ServicioPedidos(IRepositorioClientes clientes, IRepositorioP
+     {
+         static Resultado<PedidoCalculado> Rechazo(string mensaje) => Resultado<PedidoCalculado>.Falla(mensaje);
+ 
++        // CA-39 y CA-40: antes que cualquier regla de negocio. Una línea nula se rechaza abajo (CA-16).
++        if (solicitud.Lineas?.Any(l => l is not null && !CantidadAdmitida(l.Cantidad)) == true)
++            return Resultado<PedidoCalculado>.PeticionMala("La cantidad debe ser mayor que 0 y no pasar de 1000");
++
+         // CA-13
+         if (string.IsNullOrWhiteSpace(solicitud.Cliente)) return Rechazo("Falta el cliente");
+         // CA-16
+@@ -59,15 +63,11 @@ public sealed class ServicioPedidos(IRepositorioClientes clientes, IRepositorioP
+         var lineas = new List<LineaDocumento>();
+         foreach (var pedida in pedidas)
+         {
+-            // CA-16
++            // CA-16 y CA-41
+             if (pedida?.Producto is not { } codigo || await productos.BuscarAsync(codigo, ct) is not { } producto)
+                 return Rechazo("El producto no existe");
+ 
+-            // CA-15
+-            if (pedida.Cantidad is not { } cantidad || cantidad < 0) return Rechazo("La cantidad no es válida");
+-            if (pedida.Descuento is < 0 or > 1) return Rechazo("El descuento debe estar entre 0 y 100 %");
+-
+-            var linea = Linea(cliente, producto, cantidad, pedida);
++            var linea = Linea(cliente, producto, pedida.Cantidad!.Value);
+             // CA-37
+             if (linea.Precio < 0 && (producto.DeInventario || !(await preferencias.LeerAsync(ct)).PreciosNegativos))
+                 return Rechazo("El precio no puede ser menor que 0");
+@@ -78,9 +78,16 @@ public sealed class ServicioPedidos(IRepositorioClientes clientes, IRepositorioP
+         // CA-06, CA-07, CA-10, CA-11 y CA-12: las reglas de dinero son las de la calculadora.
+         var totales = CalculadoraIva.Calcular(lineas.Select(l => l.Calculo), cliente.Lista.IncluyeIva,
+             sucursal.Valor.Exenta);
++        // CA-44
++        if (totales.Total <= 0) return Rechazo("El total debe ser mayor que 0");
++
+         return Resultado<PedidoCalculado>.Ok(new(cliente, sucursal.Valor, lineas, totales));
+     }
+ 
++    // CA-39: mayor que 0 a los 4 decimales que se guardan. CA-40: hasta 1000, tal como llegó.
++    static bool CantidadAdmitida(decimal? cantidad) =>
++        cantidad is { } valor && valor <= 1000 && Math.Round(valor, 4, MidpointRounding.AwayFromZero) > 0;
++
+     // CA-34: del más nuevo al más viejo.
+     public async Task<IReadOnlyList<Pedido>> ListarAsync(CancellationToken ct = default) =>
+         Orden.DelMasNuevoAlMasViejo(await pedidos.TodosAsync(ct), p => p.Fecha, p => p.Numero);
+@@ -91,10 +98,8 @@ public sealed class ServicioPedidos(IRepositorioClientes clientes, IRepositorioP
+             ? Resultado<Pedido>.Ok(pedido)
+             : Resultado<Pedido>.NoExiste("El pedido no existe");
+ 
+-    // CA-25: lo que indique el vendedor; si no, el precio de la lista (CA-04 y CA-05) y el descuento
+-    // del cliente (CA-08). Sin precio en la lista ni en la base, el legado propone 0.
+-    static LineaDocumento Linea(Cliente cliente, Producto producto, decimal cantidad, LineaSolicitada pedida) =>
+-        LineaDocumento.De(producto, cantidad,
+-            pedida.Precio ?? cliente.Lista.Precio(producto) ?? 0.00m,
+-            pedida.Descuento ?? cliente.Descuento);
++    // CA-42: siempre el precio de la lista (CA-04 y CA-05) y el descuento del cliente (CA-08).
++    // Sin precio en la lista ni en la base, el legado propone 0.
++    static LineaDocumento Linea(Cliente cliente, Producto producto, decimal cantidad) =>
++        LineaDocumento.De(producto, cantidad, cliente.Lista.Precio(producto) ?? 0.00m, cliente.Descuento);
+ }
+diff --git a/src/Andina.Ventas.Dominio/Usuario.cs b/src/Andina.Ventas.Dominio/Usuario.cs
+index f01c293..2d2cb34 100644
+--- a/src/Andina.Ventas.Dominio/Usuario.cs
++++ b/src/Andina.Ventas.Dominio/Usuario.cs
+@@ -14,6 +14,16 @@ public sealed class Usuario(string login, string nombre, string claveMd5, int ro
+     // CA-05: el legado guarda el MD5 sin sal en hexadecimal (A-02).
+     public bool ClaveCorrecta(string clave) => string.Equals(
+         Convert.ToHexString(MD5.HashData(Encoding.UTF8.GetBytes(clave))), claveMd5, StringComparison.OrdinalIgnoreCase);
++
++    // CA-27 y CA-28: la huella deja de coincidir si cambia la clave en el legado o si alguien toca el hash.
++    public ClaveGuardada Guardar(string hash, IHasherClaves hasher) =>
++        new(hash, hasher.Hashear(hasher.Firmar(LoFirmado(hash))));
++
++    public bool Reconoce(ClaveGuardada guardada, IHasherClaves hasher) =>
++        hasher.Verifica(guardada.HuellaLegado, hasher.Firmar(LoFirmado(guardada.Hash)));
++
++    // Con el largo del login delante, para que dos combinaciones distintas no den el mismo texto.
++    string LoFirmado(string hash) => $"{Login.Length}:{Login}\n{claveMd5.ToLowerInvariant()}\n{hash}";
+ }
+ 
+ /// Un rol del legado: cada área pide además su sección.
+diff --git a/src/Andina.Ventas.Web/Andina.Ventas.Web.csproj b/src/Andina.Ventas.Web/Andina.Ventas.Web.csproj
+index b5f6af0..4421bd2 100644
+--- a/src/Andina.Ventas.Web/Andina.Ventas.Web.csproj
++++ b/src/Andina.Ventas.Web/Andina.Ventas.Web.csproj
+@@ -1,10 +1,11 @@
+-<Project Sdk="Microsoft.NET.Sdk.Web">
++?<Project Sdk="Microsoft.NET.Sdk.Web">
+ 
+   <PropertyGroup>
+     <TargetFramework>net10.0</TargetFramework>
+     <Nullable>enable</Nullable>
+     <ImplicitUsings>enable</ImplicitUsings>
+     <BlazorDisableThrowNavigationException>true</BlazorDisableThrowNavigationException>
++    <UserSecretsId>0018de30-c2ad-4024-b85e-9179cb60de55</UserSecretsId>
+   </PropertyGroup>
+ 
+ </Project>
+diff --git a/src/Andina.Ventas.Web/Program.cs b/src/Andina.Ventas.Web/Program.cs
+index 8beda18..34ef9d0 100644
+--- a/src/Andina.Ventas.Web/Program.cs
++++ b/src/Andina.Ventas.Web/Program.cs
+@@ -8,9 +8,16 @@ builder.Services.AddRazorComponents()
+     .AddInteractiveServerComponents();
+ 
+ var urlApi = builder.Configuration["Api:Url"] ?? "http://localhost:5280";
+-builder.Services.AddHttpClient<IApiVentas, ApiVentas>(c => c.BaseAddress = new Uri(urlApi.TrimEnd('/') + "/"));
++var claveApi = builder.Configuration["Api:Clave"];
++builder.Services.AddHttpClient<IApiVentas, ApiVentas>(c =>
++    {
++        c.BaseAddress = new Uri(urlApi.TrimEnd('/') + "/");
++        // CA-18: el API pide la clave en cada llamada (specs/acceso.md).
++        if (!string.IsNullOrWhiteSpace(claveApi)) c.DefaultRequestHeaders.Add("X-Api-Key", claveApi);
++    })
++    .RedactLoggedHeaders(["X-Api-Key"]); // CA-21
+ builder.Services.AddSingleton(TimeProvider.System);
+-builder.Services.AgregarSesion(builder.Configuration);
++builder.Services.AgregarSesion(builder.Configuration, builder.Environment);
+ 
+ var app = builder.Build();
+ 
+@@ -18,6 +25,9 @@ var app = builder.Build();
+ if (!app.Environment.IsDevelopment())
+ {
+     app.UseExceptionHandler("/Error", createScopeForErrors: true);
++    // CA-26
++    app.UseHsts();
++    app.UseHttpsRedirection();
+ }
+ app.UseStatusCodePagesWithReExecute("/not-found", createScopeForStatusCodePages: true);
+ app.UseAuthentication();
+diff --git a/src/Andina.Ventas.Web/Servicios/ConfiguracionSesion.cs b/src/Andina.Ventas.Web/Servicios/ConfiguracionSesion.cs
+index d97dbaf..962dcf8 100644
+--- a/src/Andina.Ventas.Web/Servicios/ConfiguracionSesion.cs
++++ b/src/Andina.Ventas.Web/Servicios/ConfiguracionSesion.cs
+@@ -11,12 +11,16 @@ public static class ConfiguracionSesion
+     /// Marca los puntos que, sin ser una pantalla, cuentan como actividad del usuario.
+     sealed class EsActividad;
+ 
+-    public static void AgregarSesion(this IServiceCollection servicios, IConfiguration configuracion)
++    public static void AgregarSesion(this IServiceCollection servicios, IConfiguration configuracion, IWebHostEnvironment entorno)
+     {
+         var minutos = configuracion.GetValue("Sesion:MinutosSinActividad", 10);
+         servicios.AddAuthentication(CookieAuthenticationDefaults.AuthenticationScheme).AddCookie(opciones =>
+         {
+             opciones.Cookie.Name = "Andina.Sesion";
++            // CA-26: fuera de Development es Secure aunque la petición llegue por http desde un proxy.
++            opciones.Cookie.HttpOnly = true;
++            opciones.Cookie.SameSite = SameSiteMode.Lax;
++            opciones.Cookie.SecurePolicy = entorno.IsDevelopment() ? CookieSecurePolicy.SameAsRequest : CookieSecurePolicy.Always;
+             opciones.LoginPath = "/entrar";
+             opciones.ReturnUrlParameter = "volver";
+             // CA-16: cada pantalla reinicia la cuenta; los archivos estáticos no.
+diff --git a/tests/Andina.Ventas.Paridad/Configuracion.cs b/tests/Andina.Ventas.Paridad/Configuracion.cs
+index 144c91f..7854de0 100644
+--- a/tests/Andina.Ventas.Paridad/Configuracion.cs
++++ b/tests/Andina.Ventas.Paridad/Configuracion.cs
+@@ -11,6 +11,13 @@ public sealed class Configuracion
+     public string WebUrl { get; } = Leer("WEB_URL", "http://localhost:5290").TrimEnd('/');
+     public string Usuario { get; } = Leer("LEGADO_USUARIO", "alumno");
+     public string Clave { get; } = Leer("LEGADO_CLAVE", "Alumno-Local-2026");
++    // La X-Api-Key del sistema nuevo (CA-18 de specs/acceso.md). Sin la variable se usa una al azar, que el test
++    // le pasa al API y al front que levanta; si los levantaste tú, define Api__Clave con la misma que usan.
++    public string ClaveApi { get; } = Leer("Api__Clave",
++        Convert.ToHexString(System.Security.Cryptography.RandomNumberGenerator.GetBytes(32)));
++    // La firma de clave_usuario (CA-28). Sin la variable se usa una al azar para el API que levanta el test.
++    public string FirmaClaves { get; } = Leer("Claves__Firma",
++        Convert.ToHexString(System.Security.Cryptography.RandomNumberGenerator.GetBytes(32)));
+     // Usuario del sistema nuevo, que solo puede leer fa_legado: el test lee los resultados del legado sin poder tocarlos.
+     // Con Docker toma la misma cadena que el API (ConnectionStrings__Legado), que apunta al puerto 3307.
+     public string Conexion { get; } = Leer("PARIDAD_CONEXION", Leer("ConnectionStrings__Legado",
+diff --git a/tests/Andina.Ventas.Paridad/Entorno.cs b/tests/Andina.Ventas.Paridad/Entorno.cs
+index 286cce3..822f3f4 100644
+--- a/tests/Andina.Ventas.Paridad/Entorno.cs
++++ b/tests/Andina.Ventas.Paridad/Entorno.cs
+@@ -20,7 +20,11 @@ public sealed class Entorno : IAsyncLifetime
+     IBrowser? _navegador;
+     readonly HttpClient _http;
+ 
+-    public Entorno() => _http = new HttpClient { BaseAddress = new Uri(Cfg.NuevoUrl), Timeout = TimeSpan.FromSeconds(30) };
++    public Entorno()
++    {
++        _http = new HttpClient { BaseAddress = new Uri(Cfg.NuevoUrl), Timeout = TimeSpan.FromSeconds(30) };
++        _http.DefaultRequestHeaders.Add("X-Api-Key", Cfg.ClaveApi);
++    }
+ 
+     public async Task InitializeAsync()
+     {
+@@ -28,10 +32,11 @@ public sealed class Entorno : IAsyncLifetime
+         try
+         {
+             // Mismas cadenas de conexión que usaría el API levantado a mano (appsettings.json o variables de entorno).
+-            _servicios.Add(await Servicio.AsegurarAsync("Andina.Ventas.Api", Cfg.NuevoUrl, Cfg.NuevoUrl + "/api/salud", [], Cfg.CarpetaResultados));
++            _servicios.Add(await Servicio.AsegurarAsync("Andina.Ventas.Api", Cfg.NuevoUrl, Cfg.NuevoUrl + "/api/salud",
++                new() { ["Api__Clave"] = Cfg.ClaveApi, ["Claves__Firma"] = Cfg.FirmaClaves }, Cfg.CarpetaResultados));
+             if (Cfg.PorPantalla)
+                 _servicios.Add(await Servicio.AsegurarAsync("Andina.Ventas.Web", Cfg.WebUrl, Cfg.WebUrl,
+-                    new() { ["Api__Url"] = Cfg.NuevoUrl }, Cfg.CarpetaResultados));
++                    new() { ["Api__Url"] = Cfg.NuevoUrl, ["Api__Clave"] = Cfg.ClaveApi }, Cfg.CarpetaResultados));
+         }
+         catch (InvalidOperationException ex) { ErrorInicio = ex.Message; return; }
+         ErrorInicio = await Nuevo.SaludAsync();
+diff --git a/tests/Andina.Ventas.Paridad/NuevoWeb.cs b/tests/Andina.Ventas.Paridad/NuevoWeb.cs
+index e39715d..201b732 100644
+--- a/tests/Andina.Ventas.Paridad/NuevoWeb.cs
++++ b/tests/Andina.Ventas.Paridad/NuevoWeb.cs
+@@ -107,7 +107,8 @@ public sealed class NuevoWeb(IPage pagina, Configuracion cfg)
+         foreach (var l in e.Lineas)
+             if (!lineas.Contains($"{l.Producto}x{l.Cantidad.ToString(CultureInfo.InvariantCulture)}")) faltan.Add($"producto {l.Producto}");
+         // CA-P14, CA-P15: el subtotal impreso es la suma de las líneas; con IVA incluido es el total. Lo dice el API, no la página.
+-        var detalle = await pagina.APIRequest.GetAsync($"{cfg.NuevoUrl}/api/{recurso}");
++        var detalle = await pagina.APIRequest.GetAsync($"{cfg.NuevoUrl}/api/{recurso}",
++            new() { Headers = new Dictionary<string, string> { ["X-Api-Key"] = cfg.ClaveApi } });
+         if (!detalle.Ok) throw new InvalidOperationException($"GET /api/{recurso} respondió {detalle.Status}.");
+         var subtotalImpreso = (await detalle.JsonAsync())!.Value.GetProperty("ivaIncluido").GetBoolean() ? nuevo.Total : nuevo.Subtotal;
+         foreach (var (id, valor) in new[] { ("doc-subtotal", subtotalImpreso), ("doc-iva", nuevo.Iva), ("doc-total", nuevo.Total) })
+diff --git a/tests/Andina.Ventas.Pruebas/Acceso/PruebasAcceso.cs b/tests/Andina.Ventas.Pruebas/Acceso/PruebasAcceso.cs
+index bf8b543..5a6fa47 100644
+--- a/tests/Andina.Ventas.Pruebas/Acceso/PruebasAcceso.cs
++++ b/tests/Andina.Ventas.Pruebas/Acceso/PruebasAcceso.cs
+@@ -10,6 +10,7 @@ using Microsoft.AspNetCore.Mvc.Testing;
+ using Microsoft.AspNetCore.TestHost;
+ using Microsoft.EntityFrameworkCore;
+ using Microsoft.EntityFrameworkCore.Diagnostics;
++using Microsoft.Extensions.Configuration;
+ using Microsoft.Extensions.DependencyInjection;
+ 
+ namespace Andina.Ventas.Pruebas.Acceso;
+@@ -53,15 +54,35 @@ public class PruebasAcceso
+             Task.FromResult(_roles.FirstOrDefault(r => r.Id == id));
+     }
+ 
++    sealed class Claves : IRepositorioClaves
++    {
++        readonly Dictionary<string, Andina.Ventas.Dominio.ClaveGuardada> _filas = [];
++
++        public Task<Andina.Ventas.Dominio.ClaveGuardada?> BuscarAsync(string usuario, CancellationToken ct = default) =>
++            Task.FromResult(_filas.GetValueOrDefault(usuario));
++
++        public Task GuardarAsync(string usuario, Andina.Ventas.Dominio.ClaveGuardada clave, CancellationToken ct = default)
++        {
++            _filas[usuario] = clave;
++            return Task.CompletedTask;
++        }
++    }
++
+     static async Task<HttpResponseMessage> Entrar(object credenciales)
+     {
+         var api = new WebApplicationFactory<LegadoContext>().WithWebHostBuilder(b =>
+         {
+             b.UseSetting("Nuevo:Migrar", "false");
++            b.UseSetting("Api:Clave", ApiDePrueba.Clave);
++            b.UseSetting("Claves:Firma", ApiDePrueba.Firma);
+             b.UseSetting("ConnectionStrings:Legado", "Server=127.0.0.1;Port=1;Database=fa_legado;Connection Timeout=2");
+             b.UseSetting("ConnectionStrings:Nuevo", "Server=127.0.0.1;Port=1;Database=andina_nuevo;Connection Timeout=2");
+-            b.ConfigureTestServices(s => s.AddSingleton<IRepositorioUsuarios, Usuarios>());
+-        }).CreateClient();
++            b.ConfigureTestServices(s =>
++            {
++                s.AddSingleton<IRepositorioUsuarios, Usuarios>();
++                s.AddSingleton<IRepositorioClaves, Claves>();
++            });
++        }).CreateClient().ConClave();
+ 
+         return await api.PostAsJsonAsync("/api/sesion", credenciales);
+     }
+@@ -160,7 +181,7 @@ public class PruebasAcceso
+             .Options, "0_");
+         var repositorio = new RepositorioUsuarios(legado);
+ 
+-        await new ServicioAcceso(repositorio).EntrarAsync("vendedor", Clave);
++        await new ServicioAcceso(repositorio, new Claves(), new HasherClaves(new ConfigurationBuilder().AddInMemoryCollection([new("Claves:Firma", ApiDePrueba.Firma)]).Build())).EntrarAsync("vendedor", Clave);
+         await repositorio.RolAsync(11);
+ 
+         Assert.Equal(2, espia.Ordenes.Count);
+diff --git a/tests/Andina.Ventas.Pruebas/Acceso/PruebasClaveApi.cs b/tests/Andina.Ventas.Pruebas/Acceso/PruebasClaveApi.cs
+new file mode 100644
+index 0000000..697292a
+--- /dev/null
++++ b/tests/Andina.Ventas.Pruebas/Acceso/PruebasClaveApi.cs
+@@ -0,0 +1,174 @@
++using System.Collections.Concurrent;
++using System.Net;
++using System.Text;
++using Andina.Ventas.Api.Datos;
++using Andina.Ventas.Dominio;
++using Andina.Ventas.Pruebas.Pedidos;
++using Microsoft.AspNetCore.Hosting;
++using Microsoft.AspNetCore.Mvc.Testing;
++using Microsoft.AspNetCore.Routing;
++using Microsoft.AspNetCore.TestHost;
++using Microsoft.Extensions.DependencyInjection;
++using Microsoft.Extensions.Logging;
++
++namespace Andina.Ventas.Pruebas.Acceso;
++
++/// specs/acceso.md, clave del API: CA-18 a CA-21.
++public class PruebasClaveApi
++{
++    readonly DoblesVentas _dobles = new();
++
++    sealed class BasesBien : IComprobadorBases
++    {
++        public Task<EstadoBases> ComprobarAsync(CancellationToken ct = default) => Task.FromResult(new EstadoBases(true, true));
++    }
++
++    static async Task<HttpResponseMessage> Enviar(HttpClient api, string metodo, string ruta, string? clave,
++        string json = "{}")
++    {
++        using var peticion = new HttpRequestMessage(new HttpMethod(metodo), ruta);
++        if (metodo != "GET") peticion.Content = new StringContent(json, Encoding.UTF8, "application/json");
++        if (clave is not null) peticion.Headers.TryAddWithoutValidation("X-Api-Key", clave);
++        return await api.SendAsync(peticion);
++    }
++
++    const string UnPedido = """{ "cliente": "3", "lineas": [ { "producto": "MOU-INAL", "cantidad": 1 } ] }""";
++
++    [Fact]
++    public async Task CA18_SinLaClaveOConOtra_TodaRutaDeApiResponde401_SalvoGetSalud()
++    {
++        using var fabrica = _dobles.Fabrica().WithWebHostBuilder(b =>
++            b.ConfigureTestServices(s => s.AddSingleton<IComprobadorBases, BasesBien>()));
++        var api = fabrica.CreateClient();
++
++        // Las rutas salen del propio API: una ruta nueva entra sola en esta prueba.
++        var rutas = fabrica.Services.GetRequiredService<EndpointDataSource>().Endpoints.OfType<RouteEndpoint>()
++            .SelectMany(e => e.Metadata.GetRequiredMetadata<HttpMethodMetadata>().HttpMethods
++                .Select(m => (Metodo: m, Ruta: "/" + e.RoutePattern.RawText!.TrimStart('/'))))
++            .Where(r => r != ("GET", "/api/salud"))
++            .Select(r => (r.Metodo, Ruta: System.Text.RegularExpressions.Regex.Replace(r.Ruta, @"\{[^}]+\}", "X-1")))
++            .Append(("GET", "/API/pedidos"))
++            .Append(("POST", "/api/salud"))
++            .ToList();
++        Assert.Contains(("POST", "/api/sesion"), rutas);
++        Assert.Contains(("POST", "/api/pedidos/X-1/factura"), rutas);
++        Assert.Contains(("GET", "/api/clientes/buscar"), rutas);
++
++        string?[] clavesMalas = [null, "", "otra", ApiDePrueba.Clave + "x", ApiDePrueba.Clave[..^1]];
++        foreach (var (metodo, ruta) in rutas)
++            foreach (var clave in clavesMalas)
++            {
++                var respuesta = await Enviar(api, metodo, ruta, clave, UnPedido);
++                var caso = $"{metodo} {ruta} con la clave «{clave ?? "(sin encabezado)"}»";
++
++                Assert.True(respuesta.StatusCode == HttpStatusCode.Unauthorized, $"{caso}: {(int)respuesta.StatusCode}");
++                Assert.Equal("""{"error":"No autorizado"}""", await respuesta.Content.ReadAsStringAsync());
++            }
++
++        // No se ejecutó ninguna ruta: nada guardado ni número consumido.
++        Assert.Empty(_dobles.Guardados);
++        Assert.Equal(0, _dobles.UltimoNumero);
++
++        Assert.Equal(HttpStatusCode.OK, (await Enviar(api, "GET", "/api/salud", null)).StatusCode);
++        Assert.Equal(HttpStatusCode.OK, (await Enviar(api, "GET", "/api/pedidos", ApiDePrueba.Clave)).StatusCode);
++        Assert.Equal(HttpStatusCode.Created,
++            (await Enviar(api, "POST", "/api/pedidos", ApiDePrueba.Clave, UnPedido)).StatusCode);
++    }
++
++    // Que la comparación sea de tiempo constante no se ve desde fuera: se comprueba en el código.
++    [Fact]
++    public void CA19_LaComparacionUsaFixedTimeEqualsSobreElSha256()
++    {
++        var raiz = new DirectoryInfo(AppContext.BaseDirectory);
++        while (raiz is not null && !File.Exists(Path.Combine(raiz.FullName, "Andina.Ventas.slnx"))) raiz = raiz.Parent;
++        var archivo = Path.Combine(raiz!.FullName, "src", "Andina.Ventas.Api", "ClaveApi.cs");
++
++        Assert.True(File.Exists(archivo), $"No existe {archivo}");
++        var codigo = File.ReadAllText(archivo);
++        Assert.Contains("CryptographicOperations.FixedTimeEquals(", codigo);
++        Assert.Contains("SHA256.HashData(", codigo);
++        Assert.DoesNotContain("string.Equals(", codigo);
++        Assert.DoesNotContain("SequenceEqual", codigo);
++        Assert.DoesNotMatch(@"(recibida|clave)\s*[!=]=\s*(recibida|clave|esperada)", codigo);
++    }
++
++    [Fact]
++    public void CA20_SinApiClave_ElApiNoArranca()
++    {
++        foreach (var valor in new[] { null, "", "   " })
++        {
++            using var fabrica = new WebApplicationFactory<LegadoContext>().WithWebHostBuilder(b =>
++            {
++                b.UseSetting("Nuevo:Migrar", "false");
++                b.UseSetting("Api:Clave", valor);
++            });
++
++            var error = Record.Exception(() => fabrica.CreateClient());
++
++            Assert.True(error is not null, $"El API arrancó con Api:Clave = «{valor ?? "(sin definir)"}»");
++            Assert.Contains("Api:Clave", error.ToString());
++        }
++    }
++
++    sealed class Registro : ILoggerProvider, ILogger
++    {
++        public ConcurrentQueue<string> Lineas { get; } = new();
++
++        public ILogger CreateLogger(string categoryName) => this;
++        public IDisposable? BeginScope<TState>(TState state) where TState : notnull
++        {
++            Lineas.Enqueue(Texto(state));
++            return null;
++        }
++        public bool IsEnabled(LogLevel logLevel) => true;
++        public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception,
++            Func<TState, Exception?, string> formatter) =>
++            Lineas.Enqueue($"{formatter(state, exception)} {Texto(state)} {exception}");
++        public void Dispose() { }
++
++        static string Texto<T>(T state) => state is IEnumerable<KeyValuePair<string, object?>> pares
++            ? string.Join(" ", pares.Select(p => $"{p.Key}={p.Value}"))
++            : state?.ToString() ?? "";
++    }
++
++    [Fact]
++    public async Task CA21_LaClaveNoApareceEnLogsNiEnRespuestas()
++    {
++        const string recibidaMala = "clave-equivocada-c4d8e2";
++        var registro = new Registro();
++        using var fabrica = _dobles.Fabrica().WithWebHostBuilder(b => b.ConfigureLogging(l =>
++        {
++            l.ClearProviders();
++            l.AddProvider(registro);
++            l.SetMinimumLevel(LogLevel.Trace);
++            l.AddFilter<Registro>((_, _) => true);
++        }));
++        var api = fabrica.CreateClient();
++
++        var respuestas = new List<HttpResponseMessage>
++        {
++            await Enviar(api, "GET", "/api/pedidos", null),
++            await Enviar(api, "GET", "/api/pedidos", recibidaMala),
++            await Enviar(api, "GET", "/api/pedidos", ApiDePrueba.Clave),
++            await Enviar(api, "GET", "/api/pedidos/NO-EXISTE", ApiDePrueba.Clave),
++            await Enviar(api, "POST", "/api/pedidos", ApiDePrueba.Clave, "{ esto no es json"),
++        };
++        // Un error no controlado: en Development, la página de excepción muestra los encabezados recibidos.
++        _dobles.FallaElProximoGuardado = true;
++        var conExcepcion = await Enviar(api, "POST", "/api/pedidos", ApiDePrueba.Clave, UnPedido);
++        Assert.Equal(HttpStatusCode.InternalServerError, conExcepcion.StatusCode);
++        respuestas.Add(conExcepcion);
++
++        foreach (var respuesta in respuestas)
++        {
++            var todo = $"{respuesta.Headers}{respuesta.Content.Headers}{await respuesta.Content.ReadAsStringAsync()}";
++            Assert.DoesNotContain(ApiDePrueba.Clave, todo);
++            Assert.DoesNotContain(recibidaMala, todo);
++        }
++
++        Assert.NotEmpty(registro.Lineas);
++        var logs = string.Join("\n", registro.Lineas);
++        Assert.DoesNotContain(ApiDePrueba.Clave, logs);
++        Assert.DoesNotContain(recibidaMala, logs);
++    }
++}
+diff --git a/tests/Andina.Ventas.Pruebas/Acceso/PruebasClavesConSal.cs b/tests/Andina.Ventas.Pruebas/Acceso/PruebasClavesConSal.cs
+new file mode 100644
+index 0000000..3c99dc0
+--- /dev/null
++++ b/tests/Andina.Ventas.Pruebas/Acceso/PruebasClavesConSal.cs
+@@ -0,0 +1,224 @@
++using System.Net;
++using System.Net.Http.Json;
++using System.Security.Cryptography;
++using System.Text;
++using System.Text.Json;
++using Andina.Ventas.Api.Datos;
++using Andina.Ventas.Dominio;
++using Microsoft.AspNetCore.Hosting;
++using Microsoft.AspNetCore.Identity;
++using Microsoft.AspNetCore.Mvc.Testing;
++using Microsoft.AspNetCore.TestHost;
++using Microsoft.EntityFrameworkCore;
++using Microsoft.Extensions.DependencyInjection;
++
++namespace Andina.Ventas.Pruebas.Acceso;
++
++/// specs/acceso.md, claves con sal: CA-23, CA-24, CA-25 y CA-27.
++public sealed class PruebasClavesConSal : IDisposable
++{
++    const string Clave = "clave-de-ana";
++
++    static string Md5(string clave) => Convert.ToHexStringLower(MD5.HashData(Encoding.UTF8.GetBytes(clave)));
++
++    static bool EsHashDe(string hash, string valor) =>
++        new PasswordHasher<object>().VerifyHashedPassword(new(), hash, valor) != PasswordVerificationResult.Failed;
++
++    /// 0_users y 0_security_roles. Se puede cambiar una clave desde la prueba, como lo haría el legado.
++    sealed class Legado : IRepositorioUsuarios
++    {
++        public Dictionary<string, (string Password, int Rol, bool Inactivo)> Filas { get; } =
++            new(StringComparer.OrdinalIgnoreCase)
++            {
++                ["ana"] = (Md5(Clave), 11, false),
++                ["luis"] = (Md5(Clave), 11, false),
++                ["inactiva"] = (Md5(Clave), 11, true),
++                ["rolinactivo"] = (Md5(Clave), 12, false),
++            };
++
++        public Task<Usuario?> BuscarAsync(string usuario, CancellationToken ct = default)
++        {
++            var login = Filas.Keys.FirstOrDefault(k => k.Equals(usuario, StringComparison.OrdinalIgnoreCase));
++            if (login is null) return Task.FromResult<Usuario?>(null);
++            var f = Filas[login];
++            return Task.FromResult<Usuario?>(new Usuario(login, login, f.Password, f.Rol, f.Inactivo));
++        }
++
++        public Task<Rol?> RolAsync(int id, CancellationToken ct = default) =>
++            Task.FromResult<Rol?>(new Rol(id, "Ventas", Inactivo: id == 12, new HashSet<int>(), new HashSet<int>()));
++    }
++
++    /// La tabla nueva de andina_nuevo.
++    sealed class Claves : IRepositorioClaves
++    {
++        public Dictionary<string, ClaveGuardada> Filas { get; } = [];
++        public int Intentos { get; private set; }
++        public bool FallaAlGuardar { get; set; }
++        public bool FallaAlLeer { get; set; }
++
++        public Task<ClaveGuardada?> BuscarAsync(string usuario, CancellationToken ct = default) => FallaAlLeer
++            ? throw new InvalidOperationException("andina_nuevo no responde")
++            : Task.FromResult(Filas.GetValueOrDefault(usuario));
++
++        public Task GuardarAsync(string usuario, ClaveGuardada clave, CancellationToken ct = default)
++        {
++            Intentos++;
++            if (FallaAlGuardar) throw new InvalidOperationException("andina_nuevo no responde");
++            Filas[usuario] = clave;
++            return Task.CompletedTask;
++        }
++    }
++
++    readonly Legado _legado = new();
++    readonly Claves _claves = new();
++    readonly WebApplicationFactory<LegadoContext> _fabrica;
++    readonly HttpClient _api;
++
++    public PruebasClavesConSal()
++    {
++        _fabrica = new WebApplicationFactory<LegadoContext>().WithWebHostBuilder(b =>
++        {
++            b.UseSetting("Nuevo:Migrar", "false");
++            b.UseSetting("Api:Clave", ApiDePrueba.Clave);
++            b.UseSetting("Claves:Firma", ApiDePrueba.Firma);
++            b.UseSetting("ConnectionStrings:Legado", "Server=127.0.0.1;Port=1;Database=fa_legado;Connection Timeout=2");
++            b.UseSetting("ConnectionStrings:Nuevo", "Server=127.0.0.1;Port=1;Database=andina_nuevo;Connection Timeout=2");
++            b.ConfigureTestServices(s =>
++            {
++                s.AddSingleton<IRepositorioUsuarios>(_legado);
++                s.AddSingleton<IRepositorioClaves>(_claves);
++            });
++        });
++        _api = _fabrica.CreateClient().ConClave();
++    }
++
++    public void Dispose()
++    {
++        _api.Dispose();
++        _fabrica.Dispose();
++    }
++
++    async Task<HttpStatusCode> Entrar(string usuario, string clave) =>
++        (await _api.PostAsJsonAsync("/api/sesion", new { usuario, clave })).StatusCode;
++
++    [Fact]
++    public async Task CA23_ElPrimerLoginCorrecto_GuardaUnHashConSal()
++    {
++        Assert.Equal(HttpStatusCode.OK, await Entrar("ANA", Clave));
++
++        // Con el user_id como está en el legado, no como se escribió al entrar.
++        var (usuario, guardada) = Assert.Single(_claves.Filas);
++        Assert.Equal("ana", usuario);
++        Assert.True(EsHashDe(guardada.Hash, Clave));
++        foreach (var valor in (string[])[guardada.Hash, guardada.HuellaLegado])
++        {
++            Assert.DoesNotContain(Clave, valor);
++            Assert.DoesNotContain(Md5(Clave), valor, StringComparison.OrdinalIgnoreCase);
++        }
++
++        // La misma clave en otro usuario da otro hash.
++        Assert.Equal(HttpStatusCode.OK, await Entrar("luis", Clave));
++        Assert.NotEqual(guardada.Hash, _claves.Filas["luis"].Hash);
++        Assert.NotEqual(guardada.HuellaLegado, _claves.Filas["luis"].HuellaLegado);
++
++        // Un 401 no guarda nada, sea por lo que sea.
++        _claves.Filas.Clear();
++        var antes = _claves.Intentos;
++        Assert.Equal(HttpStatusCode.Unauthorized, await Entrar("ana", "otra"));
++        Assert.Equal(HttpStatusCode.Unauthorized, await Entrar("inactiva", Clave));
++        Assert.Equal(HttpStatusCode.Unauthorized, await Entrar("rolinactivo", Clave));
++        Assert.Equal(HttpStatusCode.Unauthorized, await Entrar("nadie", Clave));
++        Assert.Equal(antes, _claves.Intentos);
++
++        // Si falla el guardado entra igual, y lo reintenta la vez siguiente.
++        _claves.FallaAlGuardar = true;
++        Assert.Equal(HttpStatusCode.OK, await Entrar("ana", Clave));
++        Assert.Empty(_claves.Filas);
++        _claves.FallaAlGuardar = false;
++        Assert.Equal(HttpStatusCode.OK, await Entrar("ana", Clave));
++        Assert.Single(_claves.Filas);
++    }
++
++    // «Dos primeros logins a la vez dejan una sola fila»: lo garantiza la llave primaria, creada por la migración.
++    [Fact]
++    public void CA23_LaTablaTieneUnaFilaPorUsuario_YSuMigracion()
++    {
++        using var nuevo = new NuevoContext(new DbContextOptionsBuilder<NuevoContext>()
++            .UseMySql("Server=no-existe;Database=andina_nuevo", new MariaDbServerVersion(new Version(10, 4, 32)))
++            .Options);
++
++        var tabla = nuevo.Model.GetEntityTypes().SingleOrDefault(t => t.GetTableName() == "clave_usuario");
++
++        Assert.NotNull(tabla);
++        Assert.Equal(["Usuario"], tabla.FindPrimaryKey()!.Properties.Select(p => p.Name));
++        Assert.Contains(nuevo.Database.GetMigrations(), m => m.EndsWith("_ClavesUsuario"));
++        Assert.False(nuevo.Database.HasPendingModelChanges());
++    }
++
++    [Fact]
++    public async Task CA24_ConHash_SeValidaSoloContraElHash()
++    {
++        Assert.Equal(HttpStatusCode.OK, await Entrar("ana", Clave));
++        // Se cambia solo el hash: el MD5 del legado sigue siendo el de Clave.
++        Assert.Single(_claves.Filas);
++        var ana = await _legado.BuscarAsync("ana");
++        _claves.Filas["ana"] = ana!.Guardar(new PasswordHasher<object>().HashPassword(new(), "la-del-hash"),
++            _fabrica.Services.GetRequiredService<IHasherClaves>());
++
++        Assert.Equal(HttpStatusCode.OK, await Entrar("ana", "la-del-hash"));
++
++        var conMd5 = await _api.PostAsJsonAsync("/api/sesion", new { usuario = "ana", clave = Clave });
++        Assert.Equal(HttpStatusCode.Unauthorized, conMd5.StatusCode);
++        Assert.Equal("Usuario o clave incorrectos",
++            (await conMd5.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("error").GetString());
++
++        // inactive se sigue leyendo del legado.
++        _legado.Filas["ana"] = _legado.Filas["ana"] with { Inactivo = true };
++        Assert.Equal(HttpStatusCode.Unauthorized, await Entrar("ana", "la-del-hash"));
++    }
++
++    [Fact]
++    public async Task CA24_SiLaTablaDeHashesNoSePuedeLeer_NoSeEntra()
++    {
++        _claves.FallaAlLeer = true;
++
++        Assert.Equal(HttpStatusCode.InternalServerError, await Entrar("ana", Clave));
++    }
++
++    [Fact]
++    public async Task CA25_LaUnicaEscrituraEsLaDelHash_YElLegadoQuedaIgual()
++    {
++        var antes = _legado.Filas.ToDictionary();
++
++        Assert.Equal(HttpStatusCode.OK, await Entrar("ana", Clave));
++        Assert.Equal(1, _claves.Intentos);
++        Assert.Equal(HttpStatusCode.OK, await Entrar("ana", Clave));
++        Assert.Equal(HttpStatusCode.Unauthorized, await Entrar("ana", "otra"));
++
++        Assert.Equal(1, _claves.Intentos);
++        Assert.Equal(antes, _legado.Filas);
++        // El contexto del legado no admite guardar, se le pida lo que se le pida.
++        using var legado = new LegadoContext(new DbContextOptionsBuilder<LegadoContext>()
++            .UseMySql("Server=no-existe;Database=fa_legado", new MySqlServerVersion(new Version(8, 0, 36)))
++            .Options, "0_");
++        Assert.ThrowsAny<Exception>(() => legado.SaveChanges());
++    }
++
++    [Fact]
++    public async Task CA27_SiLaClaveCambiaEnElLegado_ElHashDejaDeValer()
++    {
++        Assert.Equal(HttpStatusCode.OK, await Entrar("ana", Clave));
++        var vieja = Assert.Single(_claves.Filas).Value;
++
++        _legado.Filas["ana"] = _legado.Filas["ana"] with { Password = Md5("clave-nueva") };
++
++        // La anterior deja de entrar, aunque su hash siga guardado.
++        Assert.Equal(HttpStatusCode.Unauthorized, await Entrar("ana", Clave));
++        Assert.Equal(HttpStatusCode.OK, await Entrar("ana", "clave-nueva"));
++
++        var nueva = Assert.Single(_claves.Filas).Value;
++        Assert.True(EsHashDe(nueva.Hash, "clave-nueva"));
++        Assert.NotEqual(vieja.HuellaLegado, nueva.HuellaLegado);
++        Assert.Equal(HttpStatusCode.Unauthorized, await Entrar("ana", Clave));
++    }
++}
+diff --git a/tests/Andina.Ventas.Pruebas/Acceso/PruebasClavesFirmadas.cs b/tests/Andina.Ventas.Pruebas/Acceso/PruebasClavesFirmadas.cs
+new file mode 100644
+index 0000000..dd554e0
+--- /dev/null
++++ b/tests/Andina.Ventas.Pruebas/Acceso/PruebasClavesFirmadas.cs
+@@ -0,0 +1,119 @@
++using System.Net;
++using System.Net.Http.Json;
++using System.Security.Cryptography;
++using System.Text;
++using Andina.Ventas.Api.Datos;
++using Andina.Ventas.Dominio;
++using Microsoft.AspNetCore.Hosting;
++using Microsoft.AspNetCore.Identity;
++using Microsoft.AspNetCore.Mvc.Testing;
++using Microsoft.AspNetCore.TestHost;
++using Microsoft.Extensions.DependencyInjection;
++
++namespace Andina.Ventas.Pruebas.Acceso;
++
++/// specs/acceso.md, CA-28: escribir en clave_usuario no basta para entrar como otro.
++public sealed class PruebasClavesFirmadas : IDisposable
++{
++    const string Real = "clave-real-de-admin";
++    const string DelAtacante = "clave-del-atacante";
++
++    static readonly string Md5Real = Convert.ToHexStringLower(MD5.HashData(Encoding.UTF8.GetBytes(Real)));
++
++    static string Pbkdf2(string valor) => new PasswordHasher<object>().HashPassword(new(), valor);
++
++    sealed class Legado : IRepositorioUsuarios
++    {
++        public Task<Usuario?> BuscarAsync(string usuario, CancellationToken ct = default) =>
++            Task.FromResult<Usuario?>(usuario == "admin" ? new Usuario("admin", "Admin", Md5Real, 1, inactivo: false) : null);
++
++        public Task<Rol?> RolAsync(int id, CancellationToken ct = default) =>
++            Task.FromResult<Rol?>(new Rol(id, "Admin", Inactivo: false, new HashSet<int>(), new HashSet<int>()));
++    }
++
++    sealed class Claves : IRepositorioClaves
++    {
++        public Dictionary<string, ClaveGuardada> Filas { get; } = [];
++
++        public Task<ClaveGuardada?> BuscarAsync(string usuario, CancellationToken ct = default) =>
++            Task.FromResult(Filas.GetValueOrDefault(usuario));
++
++        public Task GuardarAsync(string usuario, ClaveGuardada clave, CancellationToken ct = default)
++        {
++            Filas[usuario] = clave;
++            return Task.CompletedTask;
++        }
++    }
++
++    readonly Claves _claves = new();
++    readonly WebApplicationFactory<LegadoContext> _fabrica;
++    readonly HttpClient _api;
++
++    public PruebasClavesFirmadas()
++    {
++        _fabrica = Fabrica(ApiDePrueba.Firma);
++        _api = _fabrica.CreateClient().ConClave();
++    }
++
++    WebApplicationFactory<LegadoContext> Fabrica(string firma) =>
++        new WebApplicationFactory<LegadoContext>().WithWebHostBuilder(b =>
++        {
++            b.UseSetting("Nuevo:Migrar", "false");
++            b.UseSetting("Api:Clave", ApiDePrueba.Clave);
++            b.UseSetting("Claves:Firma", firma);
++            b.UseSetting("ConnectionStrings:Legado", "Server=127.0.0.1;Port=1;Database=fa_legado;Connection Timeout=2");
++            b.UseSetting("ConnectionStrings:Nuevo", "Server=127.0.0.1;Port=1;Database=andina_nuevo;Connection Timeout=2");
++            b.ConfigureTestServices(s =>
++            {
++                s.AddSingleton<IRepositorioUsuarios, Legado>();
++                s.AddSingleton<IRepositorioClaves>(_claves);
++            });
++        });
++
++    public void Dispose()
++    {
++        _api.Dispose();
++        _fabrica.Dispose();
++    }
++
++    async Task<HttpStatusCode> Entrar(string clave) =>
++        (await _api.PostAsJsonAsync("/api/sesion", new { usuario = "admin", clave })).StatusCode;
++
++    [Fact]
++    public async Task CA28_FilaInsertadaConLoQueHayEnLaBase_NoDejaEntrar()
++    {
++        // Todo lo que puede calcular quien lee 0_users y escribe en clave_usuario.
++        var falsa = new ClaveGuardada(Pbkdf2(DelAtacante), Pbkdf2(Md5Real));
++        _claves.Filas["admin"] = falsa;
++
++        Assert.Equal(HttpStatusCode.Unauthorized, await Entrar(DelAtacante));
++        Assert.Equal(HttpStatusCode.OK, await Entrar(Real));
++        Assert.NotSame(falsa, _claves.Filas["admin"]);
++    }
++
++    [Fact]
++    public async Task CA28_CambiarSoloElHashDeUnaFilaValida_NoDejaEntrar()
++    {
++        Assert.Equal(HttpStatusCode.OK, await Entrar(Real));
++        var valida = _claves.Filas["admin"];
++        _claves.Filas["admin"] = new ClaveGuardada(Pbkdf2(DelAtacante), valida.HuellaLegado);
++
++        Assert.Equal(HttpStatusCode.Unauthorized, await Entrar(DelAtacante));
++        // Y tampoco deja fuera al dueño.
++        Assert.Equal(HttpStatusCode.OK, await Entrar(Real));
++    }
++
++    [Theory]
++    [InlineData("")]
++    [InlineData("   ")]
++    [InlineData("corta")]
++    public void CA28_SinUnaFirmaDe32Caracteres_ElApiNoArranca(string firma)
++    {
++        using var fabrica = Fabrica(firma);
++
++        var error = Record.Exception(() => fabrica.CreateClient());
++
++        Assert.True(error is not null, "El API arrancó sin una firma válida");
++        Assert.Contains("Claves:Firma", error.ToString());
++    }
++}
+\ No newline at end of file
+diff --git a/tests/Andina.Ventas.Pruebas/Acceso/PruebasHttps.cs b/tests/Andina.Ventas.Pruebas/Acceso/PruebasHttps.cs
+new file mode 100644
+index 0000000..1e12d40
+--- /dev/null
++++ b/tests/Andina.Ventas.Pruebas/Acceso/PruebasHttps.cs
+@@ -0,0 +1,128 @@
++using System.Net;
++using Andina.Ventas.Dominio;
++using Andina.Ventas.Pruebas.Pantallas;
++using Andina.Ventas.Pruebas.Pedidos;
++using Microsoft.AspNetCore.Hosting;
++using Microsoft.AspNetCore.Mvc.Testing;
++using Microsoft.AspNetCore.TestHost;
++using Microsoft.Extensions.DependencyInjection;
++
++namespace Andina.Ventas.Pruebas.Acceso;
++
++/// specs/acceso.md, CA-26: HTTPS y la cookie de sesión, en el API y en la Web.
++public class PruebasHttps
++{
++    const string Hsts = "Strict-Transport-Security";
++
++    sealed class BasesBien : IComprobadorBases
++    {
++        public Task<EstadoBases> ComprobarAsync(CancellationToken ct = default) => Task.FromResult(new EstadoBases(true, true));
++    }
++
++    static async Task<HttpResponseMessage> AlApi(string entorno, string url)
++    {
++        using var fabrica = new DoblesVentas().Fabrica().WithWebHostBuilder(b =>
++        {
++            b.UseEnvironment(entorno);
++            b.UseSetting("https_port", "443");
++            b.UseSetting("AllowedHosts", "*");
++            b.ConfigureTestServices(s => s.AddSingleton<IComprobadorBases, BasesBien>());
++        });
++        var direccion = new Uri(url);
++        using var cliente = fabrica.CreateClient(new WebApplicationFactoryClientOptions
++        {
++            AllowAutoRedirect = false,
++            BaseAddress = new Uri(direccion.GetLeftPart(UriPartial.Authority)),
++        });
++        return await cliente.GetAsync(direccion.PathAndQuery);
++    }
++
++    [Theory]
++    [InlineData("/api/clientes")]
++    [InlineData("/api/salud")]
++    public async Task CA26_ApiFueraDeDevelopment_PorHttpRedirigeAntesDeMirarLaClave(string ruta)
++    {
++        var respuesta = await AlApi("Production", "http://andina.example" + ruta);
++
++        Assert.Equal(HttpStatusCode.TemporaryRedirect, respuesta.StatusCode);
++        Assert.Equal("https://andina.example" + ruta, respuesta.Headers.Location?.ToString());
++    }
++
++    [Fact]
++    public async Task CA26_ApiFueraDeDevelopment_PorHttpsEnviaHsts()
++    {
++        var respuesta = await AlApi("Production", "https://andina.example/api/salud");
++
++        Assert.Equal(HttpStatusCode.OK, respuesta.StatusCode);
++        Assert.True(respuesta.Headers.Contains(Hsts));
++    }
++
++    [Theory]
++    [InlineData("http://andina.example/api/salud")]
++    [InlineData("https://andina.example/api/salud")]
++    public async Task CA26_ApiEnDevelopment_NiRedirigeNiEnviaHsts(string url)
++    {
++        var respuesta = await AlApi("Development", url);
++
++        Assert.Equal(HttpStatusCode.OK, respuesta.StatusCode);
++        Assert.False(respuesta.Headers.Contains(Hsts));
++    }
++
++    [Fact]
++    public async Task CA26_WebFueraDeDevelopment_PorHttpRedirige()
++    {
++        using var front = new FrontEnMemoria("Production", "http://andina.example", puertoHttps: "443");
++
++        var respuesta = await front.Navegador.GetAsync("/entrar");
++
++        Assert.Equal(HttpStatusCode.TemporaryRedirect, respuesta.StatusCode);
++        Assert.Equal("https://andina.example/entrar", respuesta.Headers.Location?.ToString());
++    }
++
++    [Fact]
++    public async Task CA26_WebFueraDeDevelopment_PorHttpsEnviaHsts()
++    {
++        using var front = new FrontEnMemoria("Production", "https://andina.example", puertoHttps: "443");
++
++        var respuesta = await front.Navegador.GetAsync("/entrar");
++
++        Assert.Equal(HttpStatusCode.OK, respuesta.StatusCode);
++        Assert.True(respuesta.Headers.Contains(Hsts));
++    }
++
++    static async Task<string> CookieAlEntrar(FrontEnMemoria front)
++    {
++        front.Api.Sesion = Web.Servicios.RespuestaApi<Web.Servicios.SesionApi>.Ok(FrontEnMemoria.Vendedor);
++        var respuesta = await front.EntrarAsync();
++        return Assert.Single(respuesta.Headers.GetValues("Set-Cookie"), c => c.StartsWith("Andina.Sesion=")).ToLowerInvariant();
++    }
++
++    // Sin puerto HTTPS no hay redirección: así se ve que Secure no depende de cómo llegó la petición
++    // (detrás de un proxy que termina TLS, llega por http).
++    [Theory]
++    [InlineData("http://andina.example", null)]
++    [InlineData("https://andina.example", "443")]
++    public async Task CA26_WebFueraDeDevelopment_LaCookieEsSecureHttpOnlyYLax(string url, string? puertoHttps)
++    {
++        using var front = new FrontEnMemoria("Production", url, puertoHttps);
++
++        var cookie = await CookieAlEntrar(front);
++
++        Assert.Contains("; secure", cookie);
++        Assert.Contains("; httponly", cookie);
++        Assert.Contains("; samesite=lax", cookie);
++    }
++
++    [Fact]
++    public async Task CA26_WebEnDevelopment_SeEntraPorHttpLocalhostConLaCookieSinSecure()
++    {
++        using var front = new FrontEnMemoria("Development", "http://localhost", puertoHttps: "443");
++
++        var cookie = await CookieAlEntrar(front);
++
++        Assert.DoesNotContain("; secure", cookie);
++        Assert.Contains("; httponly", cookie);
++        Assert.Contains("; samesite=lax", cookie);
++        Assert.Equal(HttpStatusCode.OK, (await front.Navegador.GetAsync("/")).StatusCode);
++    }
++}
+diff --git a/tests/Andina.Ventas.Pruebas/ApiDePrueba.cs b/tests/Andina.Ventas.Pruebas/ApiDePrueba.cs
+new file mode 100644
+index 0000000..3cb4f92
+--- /dev/null
++++ b/tests/Andina.Ventas.Pruebas/ApiDePrueba.cs
+@@ -0,0 +1,16 @@
++namespace Andina.Ventas.Pruebas;
++
++/// La clave con la que las pruebas levantan el API (CA-18 de specs/acceso.md).
++public static class ApiDePrueba
++{
++    public const string Clave = "clave-de-prueba-7f3a91";
++
++    /// La firma de clave_usuario en las pruebas (CA-28).
++    public const string Firma = "firma-de-prueba-no-secreta-4c81e2a96b";
++
++    public static HttpClient ConClave(this HttpClient cliente)
++    {
++        cliente.DefaultRequestHeaders.Add("X-Api-Key", Clave);
++        return cliente;
++    }
++}
+diff --git a/tests/Andina.Ventas.Pruebas/BaseComun/PruebasDatos.cs b/tests/Andina.Ventas.Pruebas/BaseComun/PruebasDatos.cs
+index b8ed740..55ff284 100644
+--- a/tests/Andina.Ventas.Pruebas/BaseComun/PruebasDatos.cs
++++ b/tests/Andina.Ventas.Pruebas/BaseComun/PruebasDatos.cs
+@@ -94,7 +94,7 @@ public class PruebasDatos
+             .UseMySql("Server=no-existe;Database=andina_nuevo", Version)
+             .Options);
+ 
+-        Assert.Equal(["entrega", "entrega_linea", "factura", "factura_linea", "numeracion", "pedido", "pedido_linea"],
++        Assert.Equal(["clave_usuario", "entrega", "entrega_linea", "factura", "factura_linea", "numeracion", "pedido", "pedido_linea"],
+             Tablas(contexto).Order());
+         Assert.Contains(contexto.Database.GetMigrations(), m => m.EndsWith("_Inicial"));
+     }
+diff --git a/tests/Andina.Ventas.Pruebas/BaseComun/PruebasEndpoints.cs b/tests/Andina.Ventas.Pruebas/BaseComun/PruebasEndpoints.cs
+index 1518318..2893ff6 100644
+--- a/tests/Andina.Ventas.Pruebas/BaseComun/PruebasEndpoints.cs
++++ b/tests/Andina.Ventas.Pruebas/BaseComun/PruebasEndpoints.cs
+@@ -55,6 +55,8 @@ public class PruebasEndpoints
+         return new WebApplicationFactory<LegadoContext>().WithWebHostBuilder(b =>
+         {
+             b.UseSetting("Nuevo:Migrar", "false");
++            b.UseSetting("Api:Clave", ApiDePrueba.Clave);
++            b.UseSetting("Claves:Firma", ApiDePrueba.Firma);
+             b.ConfigureTestServices(s =>
+             {
+                 s.AddSingleton<IRepositorioClientes>(d);
+@@ -62,7 +64,7 @@ public class PruebasEndpoints
+                 s.AddSingleton<IRepositorioListas>(d);
+                 s.AddSingleton<IComprobadorBases>(d);
+             });
+-        }).CreateClient();
++        }).CreateClient().ConClave();
+     }
+ 
+     [Fact]
+@@ -152,6 +154,8 @@ public class PruebasEndpoints
+         var api = new WebApplicationFactory<LegadoContext>().WithWebHostBuilder(b =>
+         {
+             b.UseSetting("Nuevo:Migrar", "false");
++            b.UseSetting("Api:Clave", ApiDePrueba.Clave);
++            b.UseSetting("Claves:Firma", ApiDePrueba.Firma);
+             b.UseSetting("ConnectionStrings:Legado", "Server=127.0.0.1;Port=1;User=x;Password=x;Database=fa_legado;Connection Timeout=2");
+             b.UseSetting("ConnectionStrings:Nuevo", "Server=127.0.0.1;Port=1;User=x;Password=x;Database=andina_nuevo;Connection Timeout=2");
+         }).CreateClient();
+diff --git a/tests/Andina.Ventas.Pruebas/BaseComun/PruebasErrores.cs b/tests/Andina.Ventas.Pruebas/BaseComun/PruebasErrores.cs
+index 3d32136..981d5d6 100644
+--- a/tests/Andina.Ventas.Pruebas/BaseComun/PruebasErrores.cs
++++ b/tests/Andina.Ventas.Pruebas/BaseComun/PruebasErrores.cs
+@@ -86,7 +86,7 @@ public class PruebasErrores
+     public void CA26_ElApiUsaEsaConfiguracion()
+     {
+         using var fabrica = new WebApplicationFactory<LegadoContext>()
+-            .WithWebHostBuilder(b => b.UseSetting("Nuevo:Migrar", "false"));
++            .WithWebHostBuilder(b => b.UseSetting("Nuevo:Migrar", "false").UseSetting("Api:Clave", ApiDePrueba.Clave).UseSetting("Claves:Firma", ApiDePrueba.Firma));
+ 
+         Assert.True(fabrica.Services.GetRequiredService<IOptions<RouteHandlerOptions>>().Value.ThrowOnBadRequest);
+     }
+diff --git a/tests/Andina.Ventas.Pruebas/Entregas/PruebasEntregas.cs b/tests/Andina.Ventas.Pruebas/Entregas/PruebasEntregas.cs
+index 7035b4e..232892f 100644
+--- a/tests/Andina.Ventas.Pruebas/Entregas/PruebasEntregas.cs
++++ b/tests/Andina.Ventas.Pruebas/Entregas/PruebasEntregas.cs
+@@ -134,6 +134,30 @@ public class PruebasEntregas
+         Assert.Equal(porEntrega.Lineas, porFactura.Lineas);
+     }
+ 
++    [Theory]
++    [InlineData(true, "El cliente está bloqueado")]
++    [InlineData(false, "El cliente no existe")]
++    public async Task CA08_ClienteBloqueadoOInactivoAlEntregar_Responde422YNoCreaNada(bool sigueActivo, string mensaje)
++    {
++        var pedido = await CrearPedido("3", ("MOU-INAL", 1));
++        var i = _dobles.Clientes.FindIndex(c => c.Codigo == "3");
++        var cliente = _dobles.Clientes[i];
++        if (sigueActivo) _dobles.Clientes[i] = cliente with { Bloqueado = true };
++        else _dobles.Clientes.RemoveAt(i);
++
++        var respuesta = await Entregar(pedido.Numero);
++
++        Assert.Equal(HttpStatusCode.UnprocessableEntity, respuesta.StatusCode);
++        Assert.Equal(mensaje, await Error(respuesta));
++        Assert.Empty(_dobles.Entregas);
++        Assert.Equal(EstadoPedido.Pendiente, pedido.Estado);
++        // No se consumió número: con el cliente en regla, la entrega es la primera.
++        if (sigueActivo) _dobles.Clientes[i] = cliente;
++        else _dobles.Clientes.Insert(i, cliente);
++        Assert.Equal(HttpStatusCode.Created, (await Entregar(pedido.Numero)).StatusCode);
++        Assert.Equal("NE-000003", Assert.Single(_dobles.Entregas).Numero);
++    }
++
+     // Todo va al esquema nuevo en un solo SaveChanges; el contexto del legado no interviene.
+     [Fact]
+     public async Task CA06_LaEntregaSoloEscribeEnElEsquemaNuevo_DeUnaVez()
+@@ -167,7 +191,7 @@ public class PruebasEntregas
+     }
+ 
+     ServicioEntregas Servicio(IRepositorioEntregas entregas, IContadorDocumentos contador) =>
+-        new(_dobles, entregas, new ServicioNumeracion(_dobles, contador), TimeProvider.System);
++        new(_dobles, _dobles, entregas, new ServicioNumeracion(_dobles, contador), TimeProvider.System);
+ 
+     static NuevoContext Contexto(SaveChangesInterceptor espia) =>
+         new(new DbContextOptionsBuilder<NuevoContext>()
+diff --git a/tests/Andina.Ventas.Pruebas/Facturas/PruebasFacturas.cs b/tests/Andina.Ventas.Pruebas/Facturas/PruebasFacturas.cs
+index 2920a14..5179dc0 100644
+--- a/tests/Andina.Ventas.Pruebas/Facturas/PruebasFacturas.cs
++++ b/tests/Andina.Ventas.Pruebas/Facturas/PruebasFacturas.cs
+@@ -92,8 +92,8 @@ public class PruebasFacturas
+         var numeracion = new ServicioNumeracion(_dobles, new ContadorDocumentos(nuevo));
+         // La entrega se busca con un doble (no hay base); se guarda con el adaptador real.
+         var entregas = new RepositorioEntregas(nuevo);
+-        var servicio = new ServicioFacturas(_dobles, _dobles,
+-            new ServicioEntregas(_dobles, entregas, numeracion, TimeProvider.System),
++        var servicio = new ServicioFacturas(_dobles, _dobles, _dobles,
++            new ServicioEntregas(_dobles, _dobles, entregas, numeracion, TimeProvider.System),
+             new RepositorioFacturas(nuevo), numeracion, TimeProvider.System);
+ 
+         var resultado = await servicio.FacturarAsync(pedido.Numero);
+@@ -137,7 +137,7 @@ public class PruebasFacturas
+     {
+         var pedido = await CrearPedido("2", ("PAP-A4", 60));
+         var i = _dobles.Clientes.FindIndex(c => c.Codigo == "2");
+-        _dobles.Clientes[i] = _dobles.Clientes[i] with { Nombre = "Otro nombre", Descuento = 0.5m, Bloqueado = true };
++        _dobles.Clientes[i] = _dobles.Clientes[i] with { Nombre = "Otro nombre", Descuento = 0.5m };
+         _dobles.Productos.RemoveAll(p => p.Codigo == "PAP-A4");
+ 
+         var respuesta = await Facturar(pedido.Numero);
+@@ -254,6 +254,30 @@ public class PruebasFacturas
+         Assert.Equal("La factura no existe", (await Json(respuesta)).GetProperty("error").GetString());
+     }
+ 
++    // Por el API ya no se puede crear uno así (CA-44 de pedidos): se guarda directamente, como los anteriores a la regla.
++    [Theory]
++    [InlineData(EstadoPedido.Pendiente, 0)]
++    [InlineData(EstadoPedido.Entregado, 0)]
++    [InlineData(EstadoPedido.Pendiente, -1.15)]
++    public async Task CA13_UnPedidoConTotalCeroOMenos_NoSeFactura(EstadoPedido estado, double total)
++    {
++        var pedido = new Pedido
++        {
++            Numero = "PED-00039", Cliente = "3", NombreCliente = "Hotel Mirador del Pacífico", Sucursal = "3",
++            Fecha = new DateOnly(2026, 12, 16), Estado = estado, IvaIncluido = true, Exento = false,
++            SumaLineas = (decimal)total, Subtotal = (decimal)total, Iva = 0m, Total = (decimal)total, Lineas = [],
++        };
++        _dobles.Guardados.Add(pedido);
++
++        var respuesta = await Facturar(pedido.Numero);
++
++        Assert.Equal(HttpStatusCode.UnprocessableEntity, respuesta.StatusCode);
++        Assert.Equal("El total debe ser mayor que 0", (await Json(respuesta)).GetProperty("error").GetString());
++        Assert.Empty(_dobles.Facturas);
++        Assert.Empty(_dobles.Entregas);
++        Assert.Equal(estado, pedido.Estado);
++    }
++
+     sealed class EspiaDeGuardado : SaveChangesInterceptor
+     {
+         public List<string[]> Guardados { get; } = [];
+diff --git a/tests/Andina.Ventas.Pruebas/Pantallas/FrontEnMemoria.cs b/tests/Andina.Ventas.Pruebas/Pantallas/FrontEnMemoria.cs
+index 59b8cbb..106b1af 100644
+--- a/tests/Andina.Ventas.Pruebas/Pantallas/FrontEnMemoria.cs
++++ b/tests/Andina.Ventas.Pruebas/Pantallas/FrontEnMemoria.cs
+@@ -3,6 +3,7 @@ using Andina.Ventas.Web.Components;
+ using Andina.Ventas.Web.Servicios;
+ using AngleSharp.Html.Dom;
+ using AngleSharp.Html.Parser;
++using Microsoft.AspNetCore.Hosting;
+ using Microsoft.AspNetCore.Mvc.Testing;
+ using Microsoft.AspNetCore.TestHost;
+ using Microsoft.Extensions.DependencyInjection;
+@@ -22,14 +23,24 @@ sealed class FrontEnMemoria : IDisposable
+ 
+     public HttpClient Navegador { get; }
+ 
+-    public FrontEnMemoria()
++    public FrontEnMemoria(string entorno = "Development", string url = "http://localhost", string? puertoHttps = null)
+     {
+-        _fabrica = new WebApplicationFactory<App>().WithWebHostBuilder(b => b.ConfigureTestServices(servicios =>
++        _fabrica = new WebApplicationFactory<App>().WithWebHostBuilder(b =>
+         {
+-            servicios.AddSingleton<IApiVentas>(Api);
+-            servicios.AddSingleton<TimeProvider>(_reloj);
+-        }));
+-        Navegador = _fabrica.CreateClient(new WebApplicationFactoryClientOptions { AllowAutoRedirect = false });
++            b.UseEnvironment(entorno);
++            b.UseSetting("AllowedHosts", "*");
++            if (puertoHttps is not null) b.UseSetting("https_port", puertoHttps);
++            b.ConfigureTestServices(servicios =>
++            {
++                servicios.AddSingleton<IApiVentas>(Api);
++                servicios.AddSingleton<TimeProvider>(_reloj);
++            });
++        });
++        Navegador = _fabrica.CreateClient(new WebApplicationFactoryClientOptions
++        {
++            AllowAutoRedirect = false,
++            BaseAddress = new Uri(url),
++        });
+     }
+ 
+     public void Pasan(int minutos) => _reloj.Adelanto += TimeSpan.FromMinutes(minutos);
+diff --git a/tests/Andina.Ventas.Pruebas/Pantallas/PruebasApiVentas.cs b/tests/Andina.Ventas.Pruebas/Pantallas/PruebasApiVentas.cs
+index 975095e..474f91b 100644
+--- a/tests/Andina.Ventas.Pruebas/Pantallas/PruebasApiVentas.cs
++++ b/tests/Andina.Ventas.Pruebas/Pantallas/PruebasApiVentas.cs
+@@ -1,6 +1,11 @@
+ using System.Net;
+ using System.Text;
++using Andina.Ventas.Web.Components;
+ using Andina.Ventas.Web.Servicios;
++using Microsoft.AspNetCore.Hosting;
++using Microsoft.AspNetCore.Mvc.Testing;
++using Microsoft.AspNetCore.TestHost;
++using Microsoft.Extensions.DependencyInjection;
+ 
+ namespace Andina.Ventas.Pruebas.Pantallas;
+ 
+@@ -10,9 +15,11 @@ public class PruebasApiVentas
+     sealed class Servidor(HttpStatusCode codigo, string json) : HttpMessageHandler
+     {
+         public List<(string Metodo, string Ruta, string? Cuerpo)> Peticiones { get; } = [];
++        public List<string?> Claves { get; } = [];
+ 
+         protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage peticion, CancellationToken ct)
+         {
++            Claves.Add(peticion.Headers.TryGetValues("X-Api-Key", out var valores) ? string.Join(",", valores) : null);
+             Peticiones.Add((peticion.Method.Method, peticion.RequestUri!.PathAndQuery,
+                 peticion.Content is null ? null : await peticion.Content.ReadAsStringAsync(ct)));
+             return new HttpResponseMessage(codigo) { Content = new StringContent(json, Encoding.UTF8, "application/json") };
+@@ -25,6 +32,26 @@ public class PruebasApiVentas
+         return (new ApiVentas(new HttpClient(servidor) { BaseAddress = new Uri("http://localhost:5280/") }), servidor);
+     }
+ 
++    // CA-18, del lado de quien llama: el HttpClient que arma el front de verdad.
++    [Fact]
++    public async Task CA18_ElFrontMandaLaClaveDeLaConfiguracion()
++    {
++        var servidor = new Servidor(HttpStatusCode.OK, "[]");
++        using var front = new WebApplicationFactory<App>().WithWebHostBuilder(b =>
++        {
++            b.UseSetting("Api:Clave", ApiDePrueba.Clave);
++            b.UseSetting("Claves:Firma", ApiDePrueba.Firma);
++            b.ConfigureTestServices(s =>
++                s.ConfigureHttpClientDefaults(c => c.ConfigurePrimaryHttpMessageHandler(() => servidor)));
++        });
++        using var ambito = front.Services.CreateScope();
++
++        var respuesta = await ambito.ServiceProvider.GetRequiredService<IApiVentas>().ClientesAsync();
++
++        Assert.True(respuesta.Exito);
++        Assert.Equal(ApiDePrueba.Clave, Assert.Single(servidor.Claves));
++    }
++
+     [Fact]
+     public async Task Contrato_ElDetalleDeLaFacturaTraeLineasIvaIncluidoYSumaLineas()
+     {
+diff --git a/tests/Andina.Ventas.Pruebas/Pedidos/DoblesVentas.cs b/tests/Andina.Ventas.Pruebas/Pedidos/DoblesVentas.cs
+index 3b70393..b2898b0 100644
+--- a/tests/Andina.Ventas.Pruebas/Pedidos/DoblesVentas.cs
++++ b/tests/Andina.Ventas.Pruebas/Pedidos/DoblesVentas.cs
+@@ -175,9 +175,13 @@ public sealed class DoblesVentas : IRepositorioClientes, IRepositorioProductos,
+ 
+     Task<PreferenciasVenta> IPreferenciasLegado.LeerAsync(CancellationToken ct) => Task.FromResult(Preferencias);
+ 
+-    public HttpClient Api() => new WebApplicationFactory<LegadoContext>().WithWebHostBuilder(b =>
++    public HttpClient Api() => Fabrica().CreateClient().ConClave();
++
++    public WebApplicationFactory<LegadoContext> Fabrica() => new WebApplicationFactory<LegadoContext>().WithWebHostBuilder(b =>
+     {
+         b.UseSetting("Nuevo:Migrar", "false");
++        b.UseSetting("Api:Clave", ApiDePrueba.Clave);
++        b.UseSetting("Claves:Firma", ApiDePrueba.Firma);
+         // Si faltara un doble, la prueba falla en lugar de llegar a una base real.
+         b.UseSetting("ConnectionStrings:Legado", "Server=127.0.0.1;Port=1;Database=fa_legado;Connection Timeout=2");
+         b.UseSetting("ConnectionStrings:Nuevo", "Server=127.0.0.1;Port=1;Database=andina_nuevo;Connection Timeout=2");
+@@ -192,5 +196,5 @@ public sealed class DoblesVentas : IRepositorioClientes, IRepositorioProductos,
+             s.AddSingleton<IContadorDocumentos>(this);
+             s.AddSingleton<IPreferenciasLegado>(this);
+         });
+-    }).CreateClient();
++    });
+ }
+diff --git a/tests/Andina.Ventas.Pruebas/Pedidos/PruebasPedidosRechazos.cs b/tests/Andina.Ventas.Pruebas/Pedidos/PruebasPedidosRechazos.cs
+index 1e04518..4e37c20 100644
+--- a/tests/Andina.Ventas.Pruebas/Pedidos/PruebasPedidosRechazos.cs
++++ b/tests/Andina.Ventas.Pruebas/Pedidos/PruebasPedidosRechazos.cs
+@@ -54,24 +54,7 @@ public class PruebasPedidosRechazos
+     [InlineData("""{ "cliente": "3", "lineas": [] }""")]
+     public Task CA14_SinLineas_SeRechaza(string json) => Rechaza(json, "El pedido no tiene líneas");
+ 
+-    [Theory]
+-    [InlineData("""{ "producto": "MOU-INAL", "cantidad": -1 }""", "La cantidad no es válida")]
+-    [InlineData("""{ "producto": "MOU-INAL" }""", "La cantidad no es válida")]
+-    [InlineData("""{ "producto": "MOU-INAL", "cantidad": 1, "descuento": -0.01 }""", "El descuento debe estar entre 0 y 100 %")]
+-    [InlineData("""{ "producto": "MOU-INAL", "cantidad": 1, "descuento": 1.01 }""", "El descuento debe estar entre 0 y 100 %")]
+-    public Task CA15_CantidadODescuentoFueraDeRango_SeRechaza(string linea, string mensaje) =>
+-        Rechaza($$"""{ "cliente": "3", "lineas": [ {{linea}} ] }""", mensaje);
+-
+-    [Theory]
+-    [InlineData(0)]
+-    [InlineData(1)]
+-    public async Task CA15_LosExtremosDelDescuentoSeAceptan(int descuento)
+-    {
+-        var (codigo, _) = await Enviar(
+-            $$"""{ "cliente": "3", "lineas": [ { "producto": "MOU-INAL", "cantidad": 1, "descuento": {{descuento}} } ] }""");
+-
+-        Assert.Equal(HttpStatusCode.Created, codigo);
+-    }
++    // CA-15 quedó reemplazado por CA-39, CA-40 y CA-42: sus pruebas están en PruebasPedidosReglasApi.
+ 
+     [Theory]
+     [InlineData($$"""{ "cliente": "99", "lineas": {{UnaLinea}} }""", "El cliente no existe")]
+@@ -93,31 +76,6 @@ public class PruebasPedidosRechazos
+         Assert.Equal(196.55m, Assert.Single(Assert.Single(_dobles.Guardados).Lineas).Precio);
+     }
+ 
+-    [Fact]
+-    public async Task CA25_PrecioYDescuentoIndicados_SeUsan()
+-    {
+-        // Cliente 2: sin indicarlos serían 45,89 × 0,9 = 41,30 y 5 %.
+-        await Enviar("""
+-            { "cliente": "2", "lineas": [
+-              { "producto": "TON-85A", "cantidad": 2, "precio": 40, "descuento": 0.1 },
+-              { "producto": "TON-85A", "cantidad": 2 } ] }
+-            """);
+-
+-        var pedido = Assert.Single(_dobles.Guardados);
+-        Assert.Equal([(40.00m, 0.1m, 72.00m), (41.30m, 0.05m, 78.47m)],
+-            pedido.Lineas.Select(l => (l.Precio, l.Descuento, l.Importe)));
+-        Assert.Equal(150.47m, pedido.SumaLineas);
+-    }
+-
+-    [Fact]
+-    public async Task CA25_PrecioIndicadoEnListaConIva_VaConElIvaDentro()
+-    {
+-        await Enviar("""{ "cliente": "3", "lineas": [ { "producto": "MOU-INAL", "cantidad": 1, "precio": 11.50 } ] }""");
+-
+-        var pedido = Assert.Single(_dobles.Guardados);
+-        Assert.Equal((10.00m, 1.50m, 11.50m), (pedido.Subtotal, pedido.Iva, pedido.Total));
+-    }
+-
+     [Theory]
+     [InlineData("", "10", false, 1.95)]
+     [InlineData(""" "sucursal": "11", """, "11", true, 0.00)]
+@@ -133,8 +91,14 @@ public class PruebasPedidosRechazos
+     public Task CA25_UnaSucursalQueNoEsDelCliente_SeRechaza() =>
+         Rechaza($$"""{ "cliente": "3", "sucursal": "11", "lineas": {{UnaLinea}} }""", "La sucursal no existe");
+ 
+-    static string ConPrecio(string producto) =>
+-        $$"""{ "cliente": "3", "lineas": [ { "producto": "{{producto}}", "cantidad": 1, "precio": -1 } ] }""";
++    /// Le pone -1 de precio de lista al producto y lo pide junto a otro, para que el total siga siendo mayor que 0.
++    string ConPrecio(string producto)
++    {
++        var i = _dobles.Productos.FindIndex(p => p.Codigo == producto);
++        _dobles.Productos[i] = new Producto(producto, $"Descripción de {producto}", "und", 0.15m,
++            [new PrecioProducto(1, -1m)], producto != "SRV-INST");
++        return $$"""{ "cliente": "3", "lineas": [ { "producto": "{{producto}}", "cantidad": 1 }, { "producto": "LAP-14", "cantidad": 1 } ] }""";
++    }
+ 
+     [Fact]
+     public Task CA37_PrecioNegativoEnUnArticuloDeInventario_SeRechaza() =>
+@@ -146,7 +110,7 @@ public class PruebasPedidosRechazos
+         var (codigo, _) = await Enviar(ConPrecio("SRV-INST"));
+ 
+         Assert.Equal(HttpStatusCode.Created, codigo);
+-        Assert.Equal(-1.00m, Assert.Single(Assert.Single(_dobles.Guardados).Lineas).Precio);
++        Assert.Equal(-1.00m, Assert.Single(_dobles.Guardados).Lineas[0].Precio);
+     }
+ 
+     [Fact]
+diff --git a/tests/Andina.Ventas.Pruebas/Pedidos/PruebasPedidosReglasApi.cs b/tests/Andina.Ventas.Pruebas/Pedidos/PruebasPedidosReglasApi.cs
+new file mode 100644
+index 0000000..13aae83
+--- /dev/null
++++ b/tests/Andina.Ventas.Pruebas/Pedidos/PruebasPedidosReglasApi.cs
+@@ -0,0 +1,231 @@
++using System.Net;
++using System.Net.Http.Json;
++using System.Text;
++using System.Text.Json;
++using Andina.Ventas.Dominio;
++
++namespace Andina.Ventas.Pruebas.Pedidos;
++
++/// specs/pedidos.md, CA-39 a CA-44: lo que se rechaza o se ignora cuando se llama al API directamente.
++public class PruebasPedidosReglasApi
++{
++    readonly DoblesVentas _dobles = new();
++    HttpClient? _api;
++    HttpClient Api => _api ??= _dobles.Api();
++
++    static readonly string[] CrearYCalcular = ["/api/pedidos", "/api/pedidos/calcular"];
++
++    async Task<(HttpStatusCode Codigo, JsonElement Cuerpo)> Enviar(string json, string ruta = "/api/pedidos")
++    {
++        var respuesta = await Api.PostAsync(ruta, new StringContent(json, Encoding.UTF8, "application/json"));
++        return (respuesta.StatusCode, await respuesta.Content.ReadFromJsonAsync<JsonElement>());
++    }
++
++    /// Se rechaza igual al crear y al calcular, sin guardar ni consumir número.
++    async Task Rechaza(string json, HttpStatusCode esperado, string mensaje)
++    {
++        foreach (var ruta in CrearYCalcular)
++        {
++            var (codigo, cuerpo) = await Enviar(json, ruta);
++
++            Assert.True(codigo == esperado, $"{ruta}: {(int)codigo} {cuerpo}");
++            Assert.Equal(mensaje, cuerpo.GetProperty("error").GetString());
++        }
++
++        Assert.Empty(_dobles.Guardados);
++        Assert.Equal(0, _dobles.UltimoNumero);
++    }
++
++    static string UnaLinea(string campos) => $$"""{ "cliente": "3", "lineas": [ { "producto": "MOU-INAL"{{campos}} } ] }""";
++
++    static string JuntoAUnaValida(string linea) =>
++        $$"""{ "cliente": "3", "lineas": [ { "producto": "MON-24", "cantidad": 1 }, {{linea}} ] }""";
++
++    const string MensajeCantidad = "La cantidad debe ser mayor que 0 y no pasar de 1000";
++
++    [Theory]
++    [InlineData("")]
++    [InlineData(""", "cantidad": null""")]
++    [InlineData(""", "cantidad": -3""")]
++    [InlineData(""", "cantidad": 0""")]
++    [InlineData(""", "cantidad": 0.00004""")]
++    public async Task CA39_SinCantidadOConCeroOMenos_Responde400(string campo)
++    {
++        await Rechaza(UnaLinea(campo), HttpStatusCode.BadRequest, MensajeCantidad);
++        await Rechaza(JuntoAUnaValida($$"""{ "producto": "MOU-INAL"{{campo}} }"""), HttpStatusCode.BadRequest, MensajeCantidad);
++    }
++
++    [Theory]
++    [InlineData("""{ "cliente": "99", "lineas": [ { "producto": "MOU-INAL", "cantidad": 0 } ] }""")]
++    [InlineData("""{ "cliente": "7", "lineas": [ { "producto": "MOU-INAL", "cantidad": 0 } ] }""")]
++    [InlineData("""{ "cliente": "3", "lineas": [ { "producto": "NO-EXISTE", "cantidad": -3 } ] }""")]
++    public Task CA39_LaCantidadSeValidaAntesQueClienteYProductos(string json) =>
++        Rechaza(json, HttpStatusCode.BadRequest, MensajeCantidad);
++
++    [Fact]
++    public async Task CA39_MedioSeAcepta()
++    {
++        var (codigo, _) = await Enviar(UnaLinea(""", "cantidad": 0.5"""));
++
++        Assert.Equal(HttpStatusCode.Created, codigo);
++        Assert.Equal(0.5m, Assert.Single(Assert.Single(_dobles.Guardados).Lineas).Cantidad);
++    }
++
++    [Theory]
++    [InlineData("1000.00001")]
++    [InlineData("1000.01")]
++    [InlineData("1001")]
++    public async Task CA40_MasDeMil_Responde400(string cantidad)
++    {
++        await Rechaza(UnaLinea($$""", "cantidad": {{cantidad}}"""), HttpStatusCode.BadRequest, MensajeCantidad);
++        await Rechaza(JuntoAUnaValida($$"""{ "producto": "MOU-INAL", "cantidad": {{cantidad}} }"""),
++            HttpStatusCode.BadRequest, MensajeCantidad);
++    }
++
++    [Fact]
++    public async Task CA40_MilSeAcepta()
++    {
++        var (codigo, _) = await Enviar(UnaLinea(""", "cantidad": 1000"""));
++
++        Assert.Equal(HttpStatusCode.Created, codigo);
++    }
++
++    [Theory]
++    [InlineData("""{ "cliente": "3", "lineas": [ { "producto": "NO-EXISTE", "cantidad": 1 } ] }""")]
++    [InlineData("""{ "cliente": "3", "lineas": [ { "producto": "MON-24", "cantidad": 1 }, { "producto": "NO-EXISTE", "cantidad": 1 } ] }""")]
++    public Task CA41_ProductoQueNoExiste_Responde422(string json) =>
++        Rechaza(json, HttpStatusCode.UnprocessableEntity, "El producto no existe");
++
++    [Theory]
++    [InlineData(""", "precio": 0""")]
++    [InlineData(""", "precio": 0.01""")]
++    [InlineData(""", "precio": -5""")]
++    [InlineData(""", "precio": 999999""")]
++    [InlineData(""", "descuento": 1""")]
++    [InlineData(""", "descuento": -5""")]
++    [InlineData(""", "descuento": 999999""")]
++    [InlineData(""", "precio": 0, "descuento": 1""")]
++    [InlineData(""", "subtotal": 0, "iva": 0, "total": 0""")]
++    public async Task CA42_PrecioYDescuentoDeLaLinea_SeIgnoran(string campos)
++    {
++        var json = $$"""{ "cliente": "3", "lineas": [ { "producto": "LAP-14", "cantidad": 2{{campos}} } ] }""";
++
++        var (codigoCalculo, calculo) = await Enviar(json, "/api/pedidos/calcular");
++        var (codigoPedido, _) = await Enviar(json);
++
++        Assert.Equal((HttpStatusCode.OK, HttpStatusCode.Created), (codigoCalculo, codigoPedido));
++        Assert.Equal(1955.00m, calculo.GetProperty("total").GetDecimal());
++        var pedido = Assert.Single(_dobles.Guardados);
++        var linea = Assert.Single(pedido.Lineas);
++        Assert.Equal((977.50m, 0m, 1955.00m, 1955.00m), (linea.Precio, linea.Descuento, linea.Importe, pedido.Total));
++    }
++
++    [Theory]
++    [InlineData("0")]
++    [InlineData("-5")]
++    [InlineData("1")]
++    [InlineData("999999")]
++    public async Task CA42_MontosDelDocumento_SeIgnoran(string valor)
++    {
++        var json = $$"""
++            { "cliente": "3", "subtotal": {{valor}}, "iva": {{valor}}, "total": {{valor}},
++              "lineas": [ { "producto": "LAP-14", "cantidad": 2 } ] }
++            """;
++
++        var (codigo, cuerpo) = await Enviar(json);
++
++        Assert.Equal(HttpStatusCode.Created, codigo);
++        Assert.Equal((1700.00m, 255.00m, 1955.00m),
++            (cuerpo.GetProperty("subtotal").GetDecimal(), cuerpo.GetProperty("iva").GetDecimal(),
++                cuerpo.GetProperty("total").GetDecimal()));
++    }
++
++    [Fact]
++    public async Task CA42_ElDescuentoEsElDelCliente()
++    {
++        await Enviar("""{ "cliente": "2", "lineas": [ { "producto": "TON-85A", "cantidad": 2, "precio": 40, "descuento": 0.1 } ] }""");
++
++        var linea = Assert.Single(Assert.Single(_dobles.Guardados).Lineas);
++        Assert.Equal((41.30m, 0.05m, 78.47m), (linea.Precio, linea.Descuento, linea.Importe));
++    }
++
++    async Task<Pedido> CrearPedido()
++    {
++        var (codigo, _) = await Enviar(UnaLinea(""", "cantidad": 2"""));
++        Assert.Equal(HttpStatusCode.Created, codigo);
++        return _dobles.Guardados[^1];
++    }
++
++    void BloquearCliente(bool bloqueado = true)
++    {
++        var i = _dobles.Clientes.FindIndex(c => c.Codigo == "3");
++        _dobles.Clientes[i] = _dobles.Clientes[i] with { Bloqueado = bloqueado };
++    }
++
++    Task<HttpResponseMessage> Facturar(Pedido pedido) => Api.PostAsync($"/api/pedidos/{pedido.Numero}/factura", null);
++
++    static async Task Es422(HttpResponseMessage respuesta, string mensaje)
++    {
++        Assert.Equal(HttpStatusCode.UnprocessableEntity, respuesta.StatusCode);
++        Assert.Equal(mensaje, (await respuesta.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("error").GetString());
++    }
++
++    [Fact]
++    public async Task CA43_ClienteBloqueadoDespuesDeCrearElPedido_NoSeFactura()
++    {
++        var pedido = await CrearPedido();
++        BloquearCliente();
++
++        await Es422(await Facturar(pedido), "El cliente está bloqueado");
++
++        Assert.Empty(_dobles.Facturas);
++        Assert.Empty(_dobles.Entregas);
++        Assert.Equal(EstadoPedido.Pendiente, pedido.Estado);
++        // Ningún número se consumió: al desbloquearlo salen los primeros.
++        BloquearCliente(false);
++        Assert.Equal(HttpStatusCode.Created, (await Facturar(pedido)).StatusCode);
++        Assert.Equal(("NE-000003", "001-001-000000005"),
++            (Assert.Single(_dobles.Entregas).Numero, Assert.Single(_dobles.Facturas).Numero));
++    }
++
++    [Fact]
++    public async Task CA43_PedidoYaEntregadoYClienteBloqueado_NoSeFactura()
++    {
++        var pedido = await CrearPedido();
++        Assert.Equal(HttpStatusCode.Created, (await Api.PostAsync($"/api/pedidos/{pedido.Numero}/entrega", null)).StatusCode);
++        BloquearCliente();
++
++        await Es422(await Facturar(pedido), "El cliente está bloqueado");
++
++        Assert.Empty(_dobles.Facturas);
++        Assert.Equal(EstadoPedido.Entregado, pedido.Estado);
++    }
++
++    [Fact]
++    public async Task CA43_ClienteQueYaNoEstaActivo_NoSeFactura()
++    {
++        var pedido = await CrearPedido();
++        _dobles.Clientes.RemoveAll(c => c.Codigo == "3");
++
++        await Es422(await Facturar(pedido), "El cliente no existe");
++
++        Assert.Empty(_dobles.Facturas);
++        Assert.Empty(_dobles.Entregas);
++        Assert.Equal(EstadoPedido.Pendiente, pedido.Estado);
++    }
++
++    // 0,0001 × 14,94 = 0,0015: la cantidad es válida, pero el importe redondea a 0,00.
++    [Fact]
++    public Task CA44_TotalCero_Responde422() =>
++        Rechaza(UnaLinea(""", "cantidad": 0.0001"""), HttpStatusCode.UnprocessableEntity, "El total debe ser mayor que 0");
++
++    [Fact]
++    public Task CA44_TotalNegativo_Responde422()
++    {
++        var i = _dobles.Productos.FindIndex(p => p.Codigo == "SRV-INST");
++        _dobles.Productos[i] = new Producto("SRV-INST", "Instalación", "hr", 0.15m, [new PrecioProducto(1, -1m)], false);
++
++        return Rechaza("""{ "cliente": "3", "lineas": [ { "producto": "SRV-INST", "cantidad": 1 } ] }""",
++            HttpStatusCode.UnprocessableEntity, "El total debe ser mayor que 0");
++    }
++}

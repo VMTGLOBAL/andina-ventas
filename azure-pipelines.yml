@@ -37,3 +37,27 @@ stages:
       inputs:
         testResultsFormat: VSTest
         testResultsFiles: '$(Agent.TempDirectory)/pruebas/*.trx'
+- stage: Revisar
+  displayName: Revisión con Claude
+  dependsOn: Compilar
+  condition: and(succeeded(), eq(variables['Build.Reason'], 'PullRequest'))
+  jobs:
+  - job: RevisionClaude
+    displayName: Revisión de seguridad
+    timeoutInMinutes: 15
+    steps:
+    - checkout: self
+      fetchDepth: 2
+    - pwsh: |
+        if (-not (Get-Command claude -ErrorAction SilentlyContinue)) {
+          if ($IsWindows) { & ([scriptblock]::Create((irm https://claude.ai/install.ps1))) stable }
+          else { curl -fsSL https://claude.ai/install.sh | bash -s stable }
+          Write-Host "##vso[task.prependpath]$HOME/.local/bin"
+        }
+      displayName: Instalar Claude Code
+    - pwsh: ./.azure/revisar-pr.ps1
+      displayName: Revisar el pull request
+      env:
+        ANTHROPIC_API_KEY: $(ANTHROPIC_API_KEY)
+        SYSTEM_ACCESSTOKEN: $(System.AccessToken)
+        DISABLE_AUTOUPDATER: 1
